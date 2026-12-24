@@ -132,14 +132,26 @@ units of the document if those are mm, cm, m or inches, otherwise in mm.
 
 ## 3MF files
 
-The preview draws all objects of the build in their places, also those that Bambu Studio keeps in separate parts of the
-file, in the colors of the materials. Dimensions are in mm whatever the unit of the file is. Supports, plates, G-code,
-textures and filament colors are not shown. A model that is damaged or too heavy is replaced by the picture saved in
-the file, if there is one, in the preview and in the thumbnail.
+The preview draws all objects of the build in their places, with the components they are made of, in the colors that
+the model gives to objects and triangles. Dimensions are in mm whatever the unit of the file is. The badge also names
+the program that wrote the file, if the file does.
 
-A model may have at most twice `maxTriangles` triangles and as many vertices, see [Limits](#limits). For thumbnails the
-file may have up to 20 MB: the time depends on the number of triangles, and reading stops at the limit after about two
-seconds.
+A project of Bambu Studio, or of a slicer that writes the same kind of file, is shown as one scene with the objects of
+all plates in it. The colors of filaments are in the settings of the project, not in the model, and are not read, so
+such a model is usually gray.
+
+Not shown: plates, supports, print settings and G-code, textures and mixed colors, slices, beam lattices. Encrypted
+parts cannot be read.
+
+- 3MF has neither normals nor edge lines, so they are worked out: faces that meet at less than about 30° look like one
+  smooth surface, sharper edges get a line. This needs triangles that share their vertices, as in all real files tried.
+  If every triangle has vertices of its own, the model looks faceted, with a line around each triangle.
+- If the model is damaged, empty or too heavy, the picture saved in the file is shown, if there is one, in the preview
+  and in the thumbnail. The preview also says why. The limits are listed under [Limits](#limits).
+- If only some objects cannot be read, the rest is shown and the badge says how many were not read.
+
+macOS has no type of its own for `.3mf`, so PlastiLook declares one and also accepts those of Bambu Studio and Shapr3D.
+This was tested on a Mac with Bambu Studio installed; without it the preview should work too, but that was not tried.
 
 ## Turn a format off
 
@@ -167,8 +179,9 @@ The saved language and format choices stay behind, in the app group container in
 The Swift package in `Core/` has four modules. `ModelCore` holds everything that does not depend on a file
 format: the model, the scene, the thumbnail renderer, the interface strings and the format registry. `StepFormat`
 reads STEP files and is the only module that uses OpenCascade. `PlasticityAdapter` turns what the package
-`plasticity-format` reads into the common model. `ThreeMFFormat` reads 3MF files and has no dependencies. The formats the app and both extensions know are
-listed in `Shared/AppFormats.swift`; each one is a `ModelFormat` with its file types and a reader.
+`plasticity-format` reads into the common model. `ThreeMFFormat` reads 3MF files and has no dependencies outside the
+system. The formats the app and both extensions know are listed in `Shared/AppFormats.swift`; each one is a
+`ModelFormat` with its file types and a reader.
 
 | Command | What it does |
 |---|---|
@@ -196,8 +209,9 @@ Opening a large file takes time, and nearly all of it goes into reading the STEP
 barely help. Files are read one at a time. If a much smaller file is asked for while a large one is being read,
 the large one gives way and is read again from the start, at most twice.
 
-Files above a size limit are not opened: 200 MB for the preview, which shows a message, and 6 MB for thumbnails,
-where Finder keeps the ordinary icon while the preview still works.
+Files above a size limit are not opened: 200 MB for the preview, which shows a message, and 6 MB for thumbnails (20 MB
+for 3MF), where Finder keeps the ordinary icon while the preview still works. Of a 3MF file above the limit only the
+saved picture is read.
 
 Dense models are drawn with a coarser mesh. That does not always help, flat faces cannot get coarser: a model that
 still has more than three times `maxTriangles` is refused like a file that is too large. The limits are set in
@@ -211,7 +225,11 @@ above that the picture saved in the file is shown, if there is one. If all edge 
 The reader has limits of its own: 20 million triangles in the meshes, a million nodes or parts, 16 MB of JSON.
 A file above those, or above 200 MB, gets a message without the saved picture.
 
-Only the colors of parts and bodies are read, not those of single faces.
+A `.3mf` model may have at most twice `maxTriangles` triangles, 3 million in the preview and 400,000 in a thumbnail, as
+many vertices, and 10,000 parts. The meshes are not made coarser; above that the saved picture is shown, if there is
+one. If all edge lines together have more than `maxTriangles` points, the model is drawn without them.
+
+Of STEP files only the colors of parts and bodies are read, not those of single faces.
 
 ### Tuned values
 
@@ -219,7 +237,7 @@ Only the colors of parts and bodies are read, not those of single faces.
 |---|---|---|
 | `relativeDeflection` | 0.001 | 0.005 |
 | `maxTriangles` | 1,500,000 | 200,000 |
-| `maxFileBytes` | 200 MB | 6 MB |
+| `maxFileBytes` | 200 MB | 6 MB, for 3MF 20 MB |
 
 Measured on real files with the installed extensions, on a laptop running on battery. Preview time is from the
 start of `qlmanage -p` to the model on screen, about 0.45 s of which is the window opening. Thumbnail times above
@@ -251,7 +269,23 @@ triangles, 4.5 million vertices and 1.5 million edge vertices, the most that is 
 three vertices for every triangle the same model used up to 1.7 GB, so vertices are limited too; it is now refused
 within a second and a half, at less than 20 MB.
 
-Thumbnails are made at 3 to 8 MB per second, depending on the program that wrote the file. At the slowest rate
+`.3mf` files. The first four are real, on mains power, three runs each for the preview; the time is that of the first
+picture of the window with the model in it. The others were generated:
+
+| File | Triangles | Preview | Memory | Thumbnail |
+|---|---|---|---|---|
+| 0.05 MB | 4,868 | 0.5 s | 107 MB | 0.1 s |
+| 0.2 MB | 27,676 | 0.5 s | 109 MB | 0.1 s |
+| 0.4 MB | 20,840 | 0.5 s | 107 MB | 0.2 s |
+| 1.5 MB | 120,284 | 0.7 s | 107 MB | 0.9 s |
+| 2.0 MB | 175,000 | | | 0.9 s |
+| 4.7 MB | 398,000 | | | 2.0 s |
+| 36 MB | 3,000,000 | 7.8 s | 462 MB | none, the file is too large |
+
+The time of a 3MF thumbnail depends on the number of triangles, not on the size of the file: reading stops at the limit
+after about two seconds.
+
+STEP thumbnails are made at 3 to 8 MB per second, depending on the program that wrote the file. At the slowest rate
 6 MB takes about 2 s, hence the limit.
 
 The preview limits are not measured for STEP. No STEP file above 47 MB was available, so how long one between that
