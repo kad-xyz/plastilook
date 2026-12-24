@@ -60,6 +60,7 @@ public struct Model: Sendable {
 public struct MeshOptions: Sendable {
     /// Fraction of the bounding box diagonal.
     public var relativeDeflection: Double
+    /// Above this the mesh is made coarser; a model still far above it is refused.
     public var maxTriangles: Int
     public var maxFileBytes: Int64
 
@@ -69,8 +70,9 @@ public struct MeshOptions: Sendable {
         self.maxFileBytes = maxFileBytes
     }
 
+    /// The heaviest file measured has 47 MB, the size limit is a guess above that.
     public static let preview = MeshOptions(
-        relativeDeflection: 0.001, maxTriangles: 1_500_000, maxFileBytes: 500 * 1024 * 1024)
+        relativeDeflection: 0.001, maxTriangles: 1_500_000, maxFileBytes: 200 * 1024 * 1024)
     /// The size limit keeps a thumbnail under about two seconds, see "Tuned values" in README.
     public static let thumbnail = MeshOptions(
         relativeDeflection: 0.005, maxTriangles: 200_000, maxFileBytes: 6 * 1024 * 1024)

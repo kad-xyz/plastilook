@@ -129,6 +129,26 @@ final class StepLoaderTests: XCTestCase {
         XCTAssertLessThan(m.triangleCount, full.triangleCount)
     }
 
+    /// The 12 triangles of a box cannot be reduced by coarsening.
+    func testModelFarAboveTriangleCapIsTooLarge() throws {
+        var o = MeshOptions.preview; o.maxTriangles = 3
+        XCTAssertThrowsError(try StepLoader.load(fixture("box"), options: o)) { XCTAssertEqual($0 as? StepError, .tooLarge) }
+        // Exactly three times the cap is still accepted.
+        o.maxTriangles = 4
+        XCTAssertEqual(try StepLoader.load(fixture("box"), options: o).triangleCount, 12)
+    }
+
+    func testPreviewRefusesFilesAbove200MB() throws {
+        let url = try edited("box", as: "huge.step") { $0 }
+        let file = try FileHandle(forWritingTo: url)
+        defer { try? file.close() }
+        // Sparse, takes no space on the disk. Its end mark is not at the end, hence "damaged".
+        try file.truncate(atOffset: 200 * 1024 * 1024)
+        XCTAssertThrowsError(try StepLoader.load(url, options: .preview)) { XCTAssertEqual($0 as? StepError, .damaged) }
+        try file.truncate(atOffset: 200 * 1024 * 1024 + 1)
+        XCTAssertThrowsError(try StepLoader.load(url, options: .preview)) { XCTAssertEqual($0 as? StepError, .tooLarge) }
+    }
+
     func testCancelled() {
         XCTAssertThrowsError(try StepLoader.load(fixture("assembly"), options: .preview, isCancelled: { true })) { XCTAssertEqual($0 as? StepError, .cancelled) }
     }
