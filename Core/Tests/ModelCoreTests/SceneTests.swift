@@ -91,6 +91,29 @@ final class SceneTests: XCTestCase {
         XCTAssertGreaterThan(opaque, 500)
     }
 
+    func testThumbnailOfModelWithoutPartsIsTheSavedPicture() throws {
+        var model = twoTetrahedra
+        let size = CGSize(width: 32, height: 32)
+        XCTAssertEqual(ThumbnailRenderer.image(of: model, size: size, scale: 2)?.width, 64)
+
+        model.parts = []
+        XCTAssertNil(ThumbnailRenderer.image(of: model, size: size, scale: 2))
+        model.fallbackImage = Data("not a picture".utf8)
+        XCTAssertNil(ThumbnailRenderer.image(of: model, size: size, scale: 2))
+
+        let context = try XCTUnwrap(CGContext(
+            data: nil, width: 200, height: 100, bitsPerComponent: 8, bytesPerRow: 0,
+            space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+        context.setFillColor(red: 1, green: 0, blue: 0, alpha: 1)
+        context.fill(CGRect(x: 0, y: 0, width: 200, height: 100))
+        let picture = NSBitmapImageRep(cgImage: try XCTUnwrap(context.makeImage()))
+        model.fallbackImage = picture.representation(using: .png, properties: [:])
+        let image = try XCTUnwrap(ThumbnailRenderer.image(of: model, size: size, scale: 2))
+        XCTAssertEqual([image.width, image.height], [64, 32])
+        let color = try XCTUnwrap(NSBitmapImageRep(cgImage: image).colorAt(x: 32, y: 16))
+        XCTAssertGreaterThan(color.redComponent, 0.9)
+    }
+
     // MARK: - Helpers
 
     private func cameraFront(_ model: Model) throws -> SIMD3<Float> {

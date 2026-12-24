@@ -3,6 +3,14 @@ import Metal
 import SceneKit
 
 public enum ThumbnailRenderer {
+    /// The model, or the picture saved in its file if it has no parts; that one keeps its own
+    /// proportions. `size` is in points. nil if there is nothing to show.
+    public static func image(of model: Model, size: CGSize, scale: CGFloat) -> CGImage? {
+        guard model.parts.isEmpty else { return render(model, size: size, scale: scale) }
+        let side = (max(size.width, size.height) * scale).rounded()
+        return model.fallbackImage.flatMap { SavedPicture.image($0, maxSide: Int(exactly: side) ?? 0) }
+    }
+
     /// `size` is in points. The background is transparent; nil if rendering failed.
     /// May be called on any thread.
     public static func render(_ model: Model, size: CGSize, scale: CGFloat) -> CGImage? {

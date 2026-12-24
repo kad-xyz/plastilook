@@ -16,4 +16,17 @@ public enum SavedPicture {
               let height = properties[kCGImagePropertyPixelHeight] as? Int else { return false }
         return sides.contains(width) && sides.contains(height)
     }
+
+    /// The picture with its proportions, neither side longer than `maxSide` pixels. A smaller one
+    /// keeps its size. nil if the picture cannot be read.
+    public static func image(_ data: Data, maxSide: Int) -> CGImage? {
+        guard maxSide > 0, isUsable(data), let source = CGImageSourceCreateWithData(data as CFData, nil) else {
+            return nil
+        }
+        let options: [CFString: Any] = [
+            kCGImageSourceCreateThumbnailFromImageAlways: true,
+            kCGImageSourceThumbnailMaxPixelSize: maxSide,
+        ]
+        return CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary)
+    }
 }

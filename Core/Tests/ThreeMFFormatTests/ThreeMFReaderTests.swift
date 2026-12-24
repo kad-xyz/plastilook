@@ -645,6 +645,7 @@ final class ThreeMFReaderTests: XCTestCase {
         XCTAssertEqual(ModelFormat.threeMF.fileExtensions, ["3mf"])
         XCTAssertTrue(ModelFormat.threeMF.providesThumbnails)
         XCTAssertTrue(ModelFormat.threeMF.enabledByDefault)
+        XCTAssertEqual(ModelFormat.threeMF.thumbnailOptions.maxFileBytes, 20 << 20)
     }
 
     // MARK: - Helpers

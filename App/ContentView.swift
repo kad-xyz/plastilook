@@ -29,7 +29,7 @@ struct ContentView: View {
                 .font(.title.weight(.semibold))
                 .padding(.top, 4)
 
-            Text(verbatim: strings.appHint)
+            Text(verbatim: strings.appHint(for: AppFormats.registry.formats))
                 .foregroundStyle(.secondary)
                 .multilineTextAlignment(.center)
                 .fixedSize(horizontal: false, vertical: true)

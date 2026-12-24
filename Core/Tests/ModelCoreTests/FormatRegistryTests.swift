@@ -30,6 +30,16 @@ final class FormatRegistryTests: XCTestCase {
         XCTAssertEqual(id("A.Two", nil), "two")
     }
 
+    func testHintListsShortNames() {
+        var formats = [Self.format("One (.one, .uno)", types: [], extensions: [])]
+        XCTAssertEqual(formats[0].shortName, "One")
+        XCTAssertTrue(UIStrings.english.appHint(for: formats).hasPrefix("To preview One files with Space"))
+        formats.append(Self.format("Two", types: [], extensions: []))
+        XCTAssertTrue(UIStrings.english.appHint(for: formats).hasPrefix("To preview One and Two files"))
+        formats.append(Self.format("Three", types: [], extensions: []))
+        XCTAssertTrue(UIStrings.russian.appHint(for: formats).hasPrefix("Чтобы файлы One, Two и Three открывались"))
+    }
+
     private func id(_ file: String, _ contentType: String?) -> String? {
         registry.format(for: URL(fileURLWithPath: "/folder/" + file), contentType: contentType)?.id
     }

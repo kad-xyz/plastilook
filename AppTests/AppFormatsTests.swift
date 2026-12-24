@@ -1,14 +1,23 @@
 import ModelCore
+import StepFormat
 import XCTest
 
 /// `AppFormats.swift` is compiled into this bundle, see project.yml.
 final class AppFormatsTests: XCTestCase {
     func testFormats() {
-        XCTAssertEqual(AppFormats.registry.formats.map(\.id), ["plasticity", "step"])
+        XCTAssertEqual(AppFormats.registry.formats.map(\.id), ["plasticity", "step", "3mf"])
         XCTAssertEqual(format("a.step", "local.plastilook.step")?.id, "step")
         XCTAssertEqual(format("a.plasticity", "com.plasticity.document")?.id, "plasticity")
         XCTAssertEqual(format("a.PLASTICITY", nil)?.id, "plasticity")
+        for type in ["local.plastilook.3mf", "com.bambulab.3mf", "com.shapr3d.3d-manufacturing.3mf", nil] {
+            XCTAssertEqual(format("a.3mf", type)?.id, "3mf")
+        }
         XCTAssertNil(format("a.stl", "public.standard-tesselated-geometry-format"))
+    }
+
+    func testStepKeepsTheCommonThumbnailLimits() {
+        XCTAssertEqual(ModelFormat.step.thumbnailOptions.maxFileBytes, MeshOptions.thumbnail.maxFileBytes)
+        XCTAssertEqual(ModelFormat.step.thumbnailOptions.maxTriangles, MeshOptions.thumbnail.maxTriangles)
     }
 
     func testLookupByName() {
@@ -16,6 +25,13 @@ final class AppFormatsTests: XCTestCase {
             XCTAssertEqual(format(name, nil)?.id, "step", name)
         }
         XCTAssertEqual(format("a.plasticity", nil)?.id, "plasticity")
+    }
+
+    func testHintNamesTheFormats() {
+        for strings in [UIStrings.english, .russian] {
+            let hint = strings.appHint(for: AppFormats.registry.formats)
+            XCTAssertTrue(hint.contains("Plasticity, STEP \(strings.formatsTitle == "Formats" ? "and" : "и") 3MF "), hint)
+        }
     }
 
     /// The system asks an extension only about the types in its Info.plist, and a type that no

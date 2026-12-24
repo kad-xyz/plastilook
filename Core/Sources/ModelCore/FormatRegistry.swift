@@ -13,11 +13,17 @@ public struct ModelFormat: Sendable, Identifiable {
     public var id: String
     /// Shown to the user, with the file extensions.
     public var displayName: String
+    /// The display name without the extensions in brackets.
+    public var shortName: String {
+        displayName.components(separatedBy: " (")[0]
+    }
     /// Uniform type identifiers.
     public var contentTypes: [String]
     /// Lowercase, without the dot.
     public var fileExtensions: [String]
     public var providesThumbnails: Bool
+    /// The limits depend on how fast the format is read.
+    public var thumbnailOptions: MeshOptions
     public var enabledByDefault: Bool
     public var reader: any ModelReader
 
@@ -28,6 +34,7 @@ public struct ModelFormat: Sendable, Identifiable {
         fileExtensions: [String],
         providesThumbnails: Bool,
         enabledByDefault: Bool,
+        thumbnailOptions: MeshOptions = .thumbnail,
         reader: any ModelReader
     ) {
         self.id = id
@@ -35,6 +42,7 @@ public struct ModelFormat: Sendable, Identifiable {
         self.contentTypes = contentTypes
         self.fileExtensions = fileExtensions
         self.providesThumbnails = providesThumbnails
+        self.thumbnailOptions = thumbnailOptions
         self.enabledByDefault = enabledByDefault
         self.reader = reader
     }

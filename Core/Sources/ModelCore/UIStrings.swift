@@ -1,3 +1,5 @@
+import Foundation
+
 /// All interface strings in one language.
 public struct UIStrings: Sendable {
     public var wrongFormat, damaged, empty, tooLarge: String
@@ -11,7 +13,11 @@ public struct UIStrings: Sendable {
     /// `%d` stands for the number.
     public var unreadParts: String
     public var groupingSeparator: String
-    public var appHint, openSettings, showInDock, versionLabel: String
+    /// `%@` stands for the names of the formats, see `appHint(for:)`.
+    var appHint: String
+    /// Between the last two names of a list.
+    var and: String
+    public var openSettings, showInDock, versionLabel: String
     /// Above the switches of the formats, and below them.
     public var formatsTitle, formatsHint: String
 
@@ -32,7 +38,8 @@ public struct UIStrings: Sendable {
         trianglesLabel: "Triangles",
         unreadParts: "Parts not read: %d",
         groupingSeparator: ",",
-        appHint: "To preview Plasticity and STEP files with Space, enable both PlastiLook extensions in System Settings → General → Login Items & Extensions → Quick Look.",
+        appHint: "To preview %@ files with Space, enable both PlastiLook extensions in System Settings → General → Login Items & Extensions → Quick Look.",
+        and: "and",
         openSettings: "Open Settings",
         showInDock: "Show in Dock and menu bar",
         versionLabel: "Version",
@@ -57,13 +64,25 @@ public struct UIStrings: Sendable {
         trianglesLabel: "Треугольников",
         unreadParts: "Не прочитано деталей: %d",
         groupingSeparator: "\u{00A0}",
-        appHint: "Чтобы файлы Plasticity и STEP открывались по пробелу, включите оба расширения PlastiLook: Системные настройки → Основные → Объекты входа и расширения → Quick Look.",
+        appHint: "Чтобы файлы %@ открывались по пробелу, включите оба расширения PlastiLook: Системные настройки → Основные → Объекты входа и расширения → Quick Look.",
+        and: "и",
         openSettings: "Открыть настройки",
         showInDock: "Показывать в Dock и строке меню",
         versionLabel: "Версия",
         formatsTitle: "Форматы",
         formatsHint: "Уже показанные значки Finder обновит, только когда файл изменится."
     )
+
+    /// How to turn the extensions on, with the names of the formats they handle.
+    public func appHint(for formats: [ModelFormat]) -> String {
+        let names = formats.map(\.shortName)
+        return appHint.replacingOccurrences(of: "%@", with: list(names))
+    }
+
+    private func list(_ names: [String]) -> String {
+        guard names.count > 1, let last = names.last else { return names.joined() }
+        return "\(names.dropLast().joined(separator: ", ")) \(and) \(last)"
+    }
 
     /// Why the picture is shown and not the model.
     public func savedPreviewNote(_ reason: FallbackReason) -> String {

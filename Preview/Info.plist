@@ -36,6 +36,9 @@
 				<string>com.bambulab.step</string>
 				<string>local.plastilook.step</string>
 				<string>com.plasticity.document</string>
+				<string>local.plastilook.3mf</string>
+				<string>com.bambulab.3mf</string>
+				<string>com.shapr3d.3d-manufacturing.3mf</string>
 			</array>
 			<key>QLSupportsSearchableItems</key>
 			<false/>

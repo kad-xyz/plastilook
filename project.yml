@@ -49,6 +49,8 @@ targets:
         product: StepFormat
       - package: PlastiLookCore
         product: PlasticityAdapter
+      - package: PlastiLookCore
+        product: ThreeMFFormat
       - target: PlastiLookPreview
         embed: true
       - target: PlastiLookThumbnail
@@ -73,6 +75,8 @@ targets:
         product: StepFormat
       - package: PlastiLookCore
         product: PlasticityAdapter
+      - package: PlastiLookCore
+        product: ThreeMFFormat
 
   PlastiLookThumbnail:
     type: app-extension
@@ -93,6 +97,8 @@ targets:
         product: StepFormat
       - package: PlastiLookCore
         product: PlasticityAdapter
+      - package: PlastiLookCore
+        product: ThreeMFFormat
 
   # A bundle without a host application: an extension cannot host tests, so the files
   # under test are compiled into the bundle.
@@ -120,6 +126,8 @@ targets:
         product: StepFormat
       - package: PlastiLookCore
         product: PlasticityAdapter
+      - package: PlastiLookCore
+        product: ThreeMFFormat
 
 schemes:
   PlastiLook:

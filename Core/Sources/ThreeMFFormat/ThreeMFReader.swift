@@ -24,6 +24,12 @@ extension ModelFormat {
         fileExtensions: ["3mf"],
         providesThumbnails: true,
         enabledByDefault: true,
+        // The size of the file says little here: most of it may be pictures and print data. What
+        // takes time is the triangles, and reading stops at twice this number, after about two
+        // seconds.
+        thumbnailOptions: MeshOptions(
+            relativeDeflection: MeshOptions.thumbnail.relativeDeflection,
+            maxTriangles: MeshOptions.thumbnail.maxTriangles, maxFileBytes: 20 * 1024 * 1024),
         reader: ThreeMFReader())
 }
 

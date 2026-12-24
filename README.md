@@ -1,7 +1,8 @@
 # PlastiLook
 
-Quick Look for Plasticity documents (`.plasticity`) and STEP files (`.step`, `.stp`) on macOS. Select a file in
-Finder and press Space to see the 3D model and rotate it. Finder icons of STEP files show a thumbnail of the model.
+Quick Look for Plasticity documents (`.plasticity`), STEP files (`.step`, `.stp`) and 3MF files (`.3mf`) on macOS.
+Select a file in Finder and press Space to see the 3D model and rotate it. Finder icons of STEP and 3MF files show a
+thumbnail of the model.
 
 PlastiLook is an unofficial tool. It is not affiliated with or endorsed by the makers of Plasticity.
 
@@ -15,6 +16,7 @@ network, leaves nothing running in the background and only ever reads your files
 |---|---|---|
 | Plasticity: `.plasticity` | yes | no, they come from the Plasticity app |
 | STEP: `.step`, `.stp` | yes | yes |
+| 3MF: `.3mf` | yes | yes |
 
 Every format has a switch in the PlastiLook window; all are on at first, see [Turn a format off](#turn-a-format-off).
 STL and OBJ are not handled: macOS previews them itself, and it does not hand STL to another app's extension even
@@ -128,6 +130,17 @@ units of the document if those are mm, cm, m or inches, otherwise in mm.
 - Only the base color of a material is used: no transparency, no textures.
 - The saved meshes can be coarser than what Plasticity draws, so round parts may look faceted.
 
+## 3MF files
+
+The preview draws all objects of the build in their places, also those that Bambu Studio keeps in separate parts of the
+file, in the colors of the materials. Dimensions are in mm whatever the unit of the file is. Supports, plates, G-code,
+textures and filament colors are not shown. A model that is damaged or too heavy is replaced by the picture saved in
+the file, if there is one, in the preview and in the thumbnail.
+
+A model may have at most twice `maxTriangles` triangles and as many vertices, see [Limits](#limits). For thumbnails the
+file may have up to 20 MB: the time depends on the number of triangles, and reading stops at the limit after about two
+seconds.
+
 ## Turn a format off
 
 The PlastiLook window has a switch for every format. PlastiLook declines the files of a format that is
@@ -151,10 +164,10 @@ The saved language and format choices stay behind, in the app group container in
 
 ## Development
 
-The Swift package in `Core/` has three modules. `ModelCore` holds everything that does not depend on a file
+The Swift package in `Core/` has four modules. `ModelCore` holds everything that does not depend on a file
 format: the model, the scene, the thumbnail renderer, the interface strings and the format registry. `StepFormat`
 reads STEP files and is the only module that uses OpenCascade. `PlasticityAdapter` turns what the package
-`plasticity-format` reads into the common model. The formats the app and both extensions know are
+`plasticity-format` reads into the common model. `ThreeMFFormat` reads 3MF files and has no dependencies. The formats the app and both extensions know are
 listed in `Shared/AppFormats.swift`; each one is a `ModelFormat` with its file types and a reader.
 
 | Command | What it does |

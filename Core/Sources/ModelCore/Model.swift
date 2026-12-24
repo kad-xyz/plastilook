@@ -147,7 +147,8 @@ public struct MeshOptions: Sendable {
     /// The heaviest file measured has 47 MB, the size limit is a guess above that.
     public static let preview = MeshOptions(
         relativeDeflection: 0.001, maxTriangles: 1_500_000, maxFileBytes: 200 * 1024 * 1024)
-    /// The size limit keeps a thumbnail under about two seconds, see "Tuned values" in README.
+    /// For formats without limits of their own. The size limit suits STEP: it keeps a thumbnail
+    /// under about two seconds, see "Tuned values" in README.
     public static let thumbnail = MeshOptions(
         relativeDeflection: 0.005, maxTriangles: 200_000, maxFileBytes: 6 * 1024 * 1024)
 }

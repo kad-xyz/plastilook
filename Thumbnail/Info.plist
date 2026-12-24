@@ -33,6 +33,9 @@
 				<string>com.shapr3d.step</string>
 				<string>com.bambulab.step</string>
 				<string>local.plastilook.step</string>
+				<string>local.plastilook.3mf</string>
+				<string>com.bambulab.3mf</string>
+				<string>com.shapr3d.3d-manufacturing.3mf</string>
 			</array>
 			<key>QLThumbnailMinimumDimension</key>
 			<integer>0</integer>
