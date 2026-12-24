@@ -314,6 +314,18 @@ final class PlasticityLoaderTests: XCTestCase {
         XCTAssertEqual(picture.fallbackReason, .tooLarge)
     }
 
+    /// Vertices take most of the memory, and a mesh may have three for every triangle.
+    func testVertexLimit() throws {
+        var writer = cube()
+        writer.meshes[0].indices = [0, 1, 2]
+        var options = MeshOptions.preview
+        // The limit is three times this, the cube has 8 vertices.
+        options.maxTriangles = 3
+        XCTAssertEqual(try load(writer, options: options).triangleCount, 1)
+        options.maxTriangles = 2
+        XCTAssertThrowsError(try load(writer, options: options)) { XCTAssertEqual($0 as? ModelError, .tooLarge) }
+    }
+
     func testTooManyPartsAreTooLarge() throws {
         var writer = cube()
         writer.nodes = [.init(kind: .group(Array(1...10_001))), .init(kind: .part(mesh: 0))]

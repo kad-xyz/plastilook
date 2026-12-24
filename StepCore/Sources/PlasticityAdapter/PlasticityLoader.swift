@@ -122,7 +122,8 @@ private enum PlasticityLoader {
         _ instances: [PlasticityInstance], of meshes: [PlasticityMesh], maxTriangles: Int
     ) -> Bool {
         guard instances.count <= maxInstances else { return true }
-        // Like the reader: at most three vertices for a triangle.
+        // Vertices take most of the memory, and a mesh may have three for every triangle.
+        // So they have the same limit; real files have about as many vertices as triangles.
         // Cannot overflow: the reader limits every mesh to millions.
         var triangles = 0, vertices = 0
         for instance in instances {
@@ -130,7 +131,7 @@ private enum PlasticityLoader {
             triangles += mesh.indices.count / 3
             vertices += mesh.positions.count
         }
-        return triangles > maxTriangles || vertices > maxTriangles * 3
+        return triangles > maxTriangles || vertices > maxTriangles
     }
 
     // MARK: - Geometry
