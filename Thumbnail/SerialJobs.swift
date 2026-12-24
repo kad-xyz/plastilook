@@ -11,10 +11,10 @@ final class SerialJobs<Output>: @unchecked Sendable {
     typealias Work = @Sendable (_ isAbandoned: @escaping @Sendable () -> Bool) -> Output?
     typealias Completion = @Sendable (Output?) -> Void
 
-    private let log = Logger(subsystem: "local.steplook.app.thumbnail", category: "jobs")
+    private let log = Logger(subsystem: "local.plastilook.app.thumbnail", category: "jobs")
     private let timeLimit: TimeInterval
     /// Separate from the threads that do the work, so that a stuck job cannot hold the timer.
-    private let timer = DispatchQueue(label: "local.steplook.app.thumbnail.timer", qos: .userInitiated)
+    private let timer = DispatchQueue(label: "local.plastilook.app.thumbnail.timer", qos: .userInitiated)
 
     /// Guards the three properties below. Never held while a job or a completion runs.
     private let lock = NSLock()

@@ -4,11 +4,11 @@ import XCTest
 final class SharedSettingsTests: XCTestCase {
     func testSuiteNameNeedsAnExpandedValue() {
         XCTAssertEqual(
-            SharedSettings.groupName(fromInfoValue: "TEAM.local.steplook"), "TEAM.local.steplook")
+            SharedSettings.groupName(fromInfoValue: "TEAM.local.plastilook"), "TEAM.local.plastilook")
         XCTAssertNil(SharedSettings.groupName(fromInfoValue: nil))
         XCTAssertNil(SharedSettings.groupName(fromInfoValue: ""))
-        XCTAssertNil(SharedSettings.groupName(fromInfoValue: ".local.steplook"))
-        XCTAssertNil(SharedSettings.groupName(fromInfoValue: "$(DEVELOPMENT_TEAM).local.steplook"))
+        XCTAssertNil(SharedSettings.groupName(fromInfoValue: ".local.plastilook"))
+        XCTAssertNil(SharedSettings.groupName(fromInfoValue: "$(DEVELOPMENT_TEAM).local.plastilook"))
     }
 
     /// The test bundle has no group name in its Info.plist.

@@ -5,7 +5,7 @@
 	<key>CFBundleDevelopmentRegion</key>
 	<string>en</string>
 	<key>CFBundleDisplayName</key>
-	<string>StepLook Thumbnails</string>
+	<string>PlastiLook Thumbnails</string>
 	<key>CFBundleExecutable</key>
 	<string>$(EXECUTABLE_NAME)</string>
 	<key>CFBundleIdentifier</key>
@@ -22,8 +22,8 @@
 	<string>$(CURRENT_PROJECT_VERSION)</string>
 	<key>LSMinimumSystemVersion</key>
 	<string>$(MACOSX_DEPLOYMENT_TARGET)</string>
-	<key>StepLookAppGroup</key>
-	<string>$(DEVELOPMENT_TEAM).local.steplook</string>
+	<key>PlastiLookAppGroup</key>
+	<string>$(DEVELOPMENT_TEAM).local.plastilook</string>
 	<key>NSExtension</key>
 	<dict>
 		<key>NSExtensionAttributes</key>
@@ -32,7 +32,7 @@
 			<array>
 				<string>com.shapr3d.step</string>
 				<string>com.bambulab.step</string>
-				<string>local.steplook.step</string>
+				<string>local.plastilook.step</string>
 			</array>
 			<key>QLThumbnailMinimumDimension</key>
 			<integer>0</integer>

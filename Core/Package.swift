@@ -2,7 +2,7 @@
 import PackageDescription
 
 let package = Package(
-    name: "StepCore",
+    name: "PlastiLookCore",
     platforms: [.macOS(.v15)],
     products: [
         .library(name: "ModelCore", targets: ["ModelCore"]),

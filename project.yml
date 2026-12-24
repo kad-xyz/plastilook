@@ -1,7 +1,7 @@
-name: StepLook
+name: PlastiLook
 
 options:
-  bundleIdPrefix: local.steplook
+  bundleIdPrefix: local.plastilook
   deploymentTarget:
     macOS: "15.0"
   createIntermediateGroups: true
@@ -27,11 +27,11 @@ settings:
     GENERATE_INFOPLIST_FILE: NO
 
 packages:
-  StepCore:
-    path: StepCore
+  PlastiLookCore:
+    path: Core
 
 targets:
-  StepLook:
+  PlastiLook:
     type: application
     platform: macOS
     sources:
@@ -39,22 +39,22 @@ targets:
       - Shared
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: local.steplook.app
+        PRODUCT_BUNDLE_IDENTIFIER: local.plastilook.app
         INFOPLIST_FILE: App/Info.plist
         CODE_SIGN_ENTITLEMENTS: App/App.entitlements
     dependencies:
-      - package: StepCore
+      - package: PlastiLookCore
         product: ModelCore
-      - package: StepCore
+      - package: PlastiLookCore
         product: StepFormat
-      - package: StepCore
+      - package: PlastiLookCore
         product: PlasticityAdapter
-      - target: StepLookPreview
+      - target: PlastiLookPreview
         embed: true
-      - target: StepLookThumbnail
+      - target: PlastiLookThumbnail
         embed: true
 
-  StepLookPreview:
+  PlastiLookPreview:
     type: app-extension
     platform: macOS
     sources:
@@ -62,19 +62,19 @@ targets:
       - Shared
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: local.steplook.app.preview
+        PRODUCT_BUNDLE_IDENTIFIER: local.plastilook.app.preview
         INFOPLIST_FILE: Preview/Info.plist
         CODE_SIGN_ENTITLEMENTS: Preview/Preview.entitlements
         SKIP_INSTALL: YES
     dependencies:
-      - package: StepCore
+      - package: PlastiLookCore
         product: ModelCore
-      - package: StepCore
+      - package: PlastiLookCore
         product: StepFormat
-      - package: StepCore
+      - package: PlastiLookCore
         product: PlasticityAdapter
 
-  StepLookThumbnail:
+  PlastiLookThumbnail:
     type: app-extension
     platform: macOS
     sources:
@@ -82,21 +82,21 @@ targets:
       - Shared
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: local.steplook.app.thumbnail
+        PRODUCT_BUNDLE_IDENTIFIER: local.plastilook.app.thumbnail
         INFOPLIST_FILE: Thumbnail/Info.plist
         CODE_SIGN_ENTITLEMENTS: Thumbnail/Thumbnail.entitlements
         SKIP_INSTALL: YES
     dependencies:
-      - package: StepCore
+      - package: PlastiLookCore
         product: ModelCore
-      - package: StepCore
+      - package: PlastiLookCore
         product: StepFormat
-      - package: StepCore
+      - package: PlastiLookCore
         product: PlasticityAdapter
 
   # A bundle without a host application: an extension cannot host tests, so the files
   # under test are compiled into the bundle.
-  StepLookTests:
+  PlastiLookTests:
     type: bundle.unit-test
     platform: macOS
     sources:
@@ -105,33 +105,33 @@ targets:
       - path: Shared/AppFormats.swift
       - path: App/DockSetting.swift
       - path: Thumbnail/SerialJobs.swift
-      - path: StepCore/Tests/StepFormatTests/Fixtures
+      - path: Core/Tests/StepFormatTests/Fixtures
         type: folder
         buildPhase: resources
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: local.steplook.app.tests
+        PRODUCT_BUNDLE_IDENTIFIER: local.plastilook.app.tests
         GENERATE_INFOPLIST_FILE: YES
         ENABLE_HARDENED_RUNTIME: NO
     dependencies:
-      - package: StepCore
+      - package: PlastiLookCore
         product: ModelCore
-      - package: StepCore
+      - package: PlastiLookCore
         product: StepFormat
-      - package: StepCore
+      - package: PlastiLookCore
         product: PlasticityAdapter
 
 schemes:
-  StepLook:
+  PlastiLook:
     build:
       targets:
-        StepLook: all
-        StepLookTests: [test]
+        PlastiLook: all
+        PlastiLookTests: [test]
     run:
       config: Debug
     test:
       config: Debug
       targets:
-        - StepLookTests
+        - PlastiLookTests
     archive:
       config: Release

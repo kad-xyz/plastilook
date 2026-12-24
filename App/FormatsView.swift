@@ -1,7 +1,7 @@
 import ModelCore
 import SwiftUI
 
-/// One switch for every format StepLook knows.
+/// One switch for every format PlastiLook knows.
 struct FormatsView: View {
     let strings: UIStrings
 

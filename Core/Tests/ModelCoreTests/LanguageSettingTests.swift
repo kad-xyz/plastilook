@@ -31,7 +31,7 @@ final class LanguageSettingTests: XCTestCase {
     }
 
     private func withDefaults(_ body: (UserDefaults) throws -> Void) throws {
-        let suite = "steplook.tests.\(UUID())"
+        let suite = "plastilook.tests.\(UUID())"
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
         defer { defaults.removePersistentDomain(forName: suite) }
         try body(defaults)

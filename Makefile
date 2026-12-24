@@ -1,15 +1,15 @@
-PROJECT    := StepLook.xcodeproj
-SCHEME     := StepLook
+PROJECT    := PlastiLook.xcodeproj
+SCHEME     := PlastiLook
 BUILD_DIR  := build
-BUILT_APP  := $(CURDIR)/$(BUILD_DIR)/Build/Products/Release/StepLook.app
-DEBUG_APP  := $(CURDIR)/$(BUILD_DIR)/Build/Products/Debug/StepLook.app
-APP        := /Applications/StepLook.app
-PREVIEW_ID := local.steplook.app.preview
-THUMB_ID   := local.steplook.app.thumbnail
+BUILT_APP  := $(CURDIR)/$(BUILD_DIR)/Build/Products/Release/PlastiLook.app
+DEBUG_APP  := $(CURDIR)/$(BUILD_DIR)/Build/Products/Debug/PlastiLook.app
+APP        := /Applications/PlastiLook.app
+PREVIEW_ID := local.plastilook.app.preview
+THUMB_ID   := local.plastilook.app.thumbnail
 LSREGISTER := /System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister
 
 # `make fixtures` also needs FIXTURES_ENV: the folder of a uv project with CadQuery installed.
-FIXTURES_DIR := $(CURDIR)/StepCore/Tests/StepFormatTests/Fixtures
+FIXTURES_DIR := $(CURDIR)/Core/Tests/StepFormatTests/Fixtures
 
 # Copies in the build folder shadow the installed app or outlive it.
 UNREGISTER_BUILDS = for app in "$(BUILT_APP)" "$(DEBUG_APP)"; do \
@@ -27,7 +27,7 @@ project:
 	xcodegen generate
 
 test: project
-	swift test --package-path StepCore
+	swift test --package-path Core
 	xcodebuild test -project $(PROJECT) -scheme $(SCHEME) \
 		-destination 'platform=macOS,arch=arm64' -derivedDataPath $(BUILD_DIR)
 
@@ -35,12 +35,12 @@ build: project
 	xcodebuild -project $(PROJECT) -scheme $(SCHEME) -configuration Release \
 		-derivedDataPath $(BUILD_DIR) build
 
-# Quit a running StepLook and wait (up to 5 s) until it is gone.
+# Quit a running PlastiLook and wait (up to 5 s) until it is gone.
 quit:
-	@pkill -x StepLook || true
+	@pkill -x PlastiLook || true
 	@for i in 1 2 3 4 5 6 7 8 9 10; do \
-		pgrep -x StepLook >/dev/null || exit 0; sleep 0.5; \
-	done; echo "error: StepLook is still running"; exit 1
+		pgrep -x PlastiLook >/dev/null || exit 0; sleep 0.5; \
+	done; echo "error: PlastiLook is still running"; exit 1
 
 # Without `-R -trusted` the extensions vanish from pluginkit after the app is replaced.
 # This is enough to register them: the app does not have to be launched.

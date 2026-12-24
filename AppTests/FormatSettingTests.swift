@@ -7,7 +7,7 @@ final class FormatSettingTests: XCTestCase {
     private var defaults: UserDefaults!
 
     override func setUpWithError() throws {
-        suite = "steplook.tests.\(UUID())"
+        suite = "plastilook.tests.\(UUID())"
         defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
     }
 

@@ -1,9 +1,11 @@
-# StepLook
+# PlastiLook
 
-Quick Look for 3D files on macOS: STEP (`.step`, `.stp`) and Plasticity (`.plasticity`). Select a file in Finder
-and press Space to see the 3D model and rotate it. Finder icons of STEP files show a thumbnail of the model.
+Quick Look for Plasticity documents (`.plasticity`) and STEP files (`.step`, `.stp`) on macOS. Select a file in
+Finder and press Space to see the 3D model and rotate it. Finder icons of STEP files show a thumbnail of the model.
 
-StepLook is a small app with two extensions inside: a preview and a thumbnail provider. The app itself
+PlastiLook is an unofficial tool. It is not affiliated with or endorsed by the makers of Plasticity.
+
+PlastiLook is a small app with two extensions inside: a preview and a thumbnail provider. The app itself
 shows how to turn them on and has the settings: which formats to handle, the language and the Dock icon. It uses no
 network, leaves nothing running in the background and only ever reads your files.
 
@@ -11,10 +13,10 @@ network, leaves nothing running in the background and only ever reads your files
 
 | Format | Preview | Finder thumbnails |
 |---|---|---|
-| STEP: `.step`, `.stp` | yes | yes |
 | Plasticity: `.plasticity` | yes | no, they come from the Plasticity app |
+| STEP: `.step`, `.stp` | yes | yes |
 
-Every format has a switch in the StepLook window; all are on at first, see [Turn a format off](#turn-a-format-off).
+Every format has a switch in the PlastiLook window; all are on at first, see [Turn a format off](#turn-a-format-off).
 STL and OBJ are not handled: macOS previews them itself, and it does not hand STL to another app's extension even
 if there is one.
 
@@ -28,19 +30,19 @@ In the preview, drag to turn the model. Scrolling moves it, scrolling with Optio
 - An "Apple Development" signing identity in your keychain. Xcode creates one when you add your Apple account
   in its settings. No provisioning profile is needed.
 
-The package that reads `.plasticity` files lives in a repository of its own, `plasticity-format`. StepLook does not
+The package that reads `.plasticity` files lives in a repository of its own, `plasticity-format`. PlastiLook does not
 build without it. Put it next to this one:
 
 ```
 tools/
   plasticity-format/
-  steplook/
+  plastilook/
 ```
 
 ```sh
 git clone https://github.com/kad-xyz/plasticity-format.git
-git clone https://github.com/kad-xyz/steplook.git
-cd steplook
+git clone https://github.com/kad-xyz/plastilook.git
+cd plastilook
 ```
 
 ## Install
@@ -52,28 +54,28 @@ make install
 
 `Local.xcconfig` is ignored by git. The first build downloads the OpenCascade package and takes a few minutes.
 
-`make install` builds a Release version, replaces `/Applications/StepLook.app` and registers the extensions.
+`make install` builds a Release version, replaces `/Applications/PlastiLook.app` and registers the extensions.
 The app is not opened: the extensions work without it. The last lines it prints should name both extensions:
 
-- `local.steplook.app.preview`
-- `local.steplook.app.thumbnail`
+- `local.plastilook.app.preview`
+- `local.plastilook.app.thumbnail`
 
 ## Turn the extensions on
 
-Open **System Settings → General → Login Items & Extensions → Quick Look** and enable both StepLook
-extensions. The button in the StepLook window opens these settings.
+Open **System Settings → General → Login Items & Extensions → Quick Look** and enable both PlastiLook
+extensions. The button in the PlastiLook window opens these settings.
 
 macOS picks the extension by the type of the file, and on another Mac a third-party app may give `.step` a type of
-its own. If StepLook is not used there, run `mdls -name kMDItemContentType <file>` and add the type it prints to
+its own. If PlastiLook is not used there, run `mdls -name kMDItemContentType <file>` and add the type it prints to
 `QLSupportedContentTypes` in `Preview/Info.plist` and `Thumbnail/Info.plist`, then install again.
 
-The type of `.plasticity` files, `com.plasticity.document`, is defined by the Plasticity app. StepLook declares it
+The type of `.plasticity` files, `com.plasticity.document`, is defined by the Plasticity app. PlastiLook declares it
 as an imported type, so that the preview should also work on a Mac without Plasticity; this was not tested. Finder
-then shows the ordinary icon, as StepLook makes no thumbnails for this format.
+then shows the ordinary icon, as PlastiLook makes no thumbnails for this format.
 
 ## The app window
 
-Open StepLook from the Applications folder to see its window. The extensions do not need it: macOS starts them by
+Open PlastiLook from the Applications folder to see its window. The extensions do not need it: macOS starts them by
 itself. By default the app appears neither in the Dock nor in the menu bar; turn on **Show in Dock and menu bar**
 in the window to change that. Closing the window quits the app.
 
@@ -82,7 +84,7 @@ marks a running app.
 
 ## Language
 
-StepLook speaks English and Russian. It starts in English whatever the system language is; the
+PlastiLook speaks English and Russian. It starts in English whatever the system language is; the
 **English / Русский** switch in the app window changes the window at once and the preview from the next file on.
 
 The language and the format switches are stored in an app group shared by the app and both extensions. The group is
@@ -107,7 +109,7 @@ Finder keeps an icon it has already drawn until the file changes, so check with 
 ### Known quirks of macOS 27.2
 
 - `pluginkit -m -p com.apple.quicklook.thumbnail` prints nothing, for any app. Ask by identifier instead:
-  `pluginkit -m -i local.steplook.app.thumbnail`.
+  `pluginkit -m -i local.plastilook.app.thumbnail`.
 - `qlmanage -t` hangs on `.step` files, and on `.stl` too. Use `scripts/thumb-check.swift`.
 - After the app is replaced, a plain `lsregister -f` can lose the extensions. `make install` runs it with
   `-R -trusted`, which brings them back.
@@ -128,7 +130,7 @@ units of the document if those are mm, cm, m or inches, otherwise in mm.
 
 ## Turn a format off
 
-The StepLook window has a switch for every format. StepLook declines the files of a format that is
+The PlastiLook window has a switch for every format. PlastiLook declines the files of a format that is
 off: it makes neither previews nor thumbnails of them, and Quick Look shows its ordinary panel with the icon, name,
 size and date. The thumbnails of `.plasticity` files are not affected, they come from Plasticity, and the panel shows
 them as the icon. A switch works from the next request on, nothing has to be reinstalled. A preview that is already
@@ -136,8 +138,8 @@ open or loading in Quick Look is not affected.
 
 - Finder keeps the icons it has already drawn, in both directions, until the file changes. Neither `qlmanage -r cache`
   nor restarting Finder helps; new files get the right icon at once.
-- If another app also previews the type, Quick Look does not pass the file on to it when StepLook declines. Turn the
-  StepLook preview off in System Settings for that.
+- If another app also previews the type, Quick Look does not pass the file on to it when PlastiLook declines. Turn the
+  PlastiLook preview off in System Settings for that.
 
 ## Uninstall
 
@@ -149,7 +151,7 @@ The saved language and format choices stay behind, in the app group container in
 
 ## Development
 
-The Swift package in `StepCore/` has three modules. `ModelCore` holds everything that does not depend on a file
+The Swift package in `Core/` has three modules. `ModelCore` holds everything that does not depend on a file
 format: the model, the scene, the thumbnail renderer, the interface strings and the format registry. `StepFormat`
 reads STEP files and is the only module that uses OpenCascade. `PlasticityAdapter` turns what the package
 `plasticity-format` reads into the common model. The formats the app and both extensions know are
@@ -157,9 +159,9 @@ listed in `Shared/AppFormats.swift`; each one is a `ModelFormat` with its file t
 
 | Command | What it does |
 |---|---|
-| `make project` | generates `StepLook.xcodeproj` from `project.yml` |
+| `make project` | generates `PlastiLook.xcodeproj` from `project.yml` |
 | `make build` | builds the Release version |
-| `make test` | runs the `StepCore` package tests, then the Xcode tests |
+| `make test` | runs the tests of the package in `Core/`, then the Xcode tests |
 | `make fixtures` | regenerates the sample STEP files used by the tests |
 | `make clean` | removes `build/` and the generated project |
 
@@ -186,7 +188,7 @@ where Finder keeps the ordinary icon while the preview still works.
 
 Dense models are drawn with a coarser mesh. That does not always help, flat faces cannot get coarser: a model that
 still has more than three times `maxTriangles` is refused like a file that is too large. The limits are set in
-`MeshOptions` in `StepCore/Sources/ModelCore/Model.swift`.
+`MeshOptions` in `Core/Sources/ModelCore/Model.swift`.
 
 The meshes of `.plasticity` files are ready-made and are never made coarser. A model may
 have at most three times `maxTriangles` triangles, as many vertices, and 10,000 parts, every copy of a part counted;
@@ -247,9 +249,9 @@ with small models and lowered limits.
 
 STEP files are read by [OpenCascade](https://dev.opencascade.org) 8.0.2 through the Swift package
 [OCCTSwift](https://github.com/SecondMouseAU/OCCTSwift) 4.1.0. It is linked statically. Both are licensed under
-LGPL 2.1, OpenCascade with an additional exception. If you distribute a built copy of StepLook, you must meet
+LGPL 2.1, OpenCascade with an additional exception. If you distribute a built copy of PlastiLook, you must meet
 the terms of that license.
 
 ## License
 
-StepLook's own code is under the MIT license, see `LICENSE`. The libraries named above keep their own licenses.
+PlastiLook's own code is under the MIT license, see `LICENSE`. The libraries named above keep their own licenses.

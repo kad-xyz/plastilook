@@ -5,7 +5,7 @@ import os
 import QuickLookThumbnailing
 
 final class ThumbnailProvider: QLThumbnailProvider {
-    private static let log = Logger(subsystem: "local.steplook.app.thumbnail", category: "thumbnail")
+    private static let log = Logger(subsystem: "local.plastilook.app.thumbnail", category: "thumbnail")
     /// Finder asks for many files at once. The kernel reads one file at a time anyway,
     /// and one model in memory is enough.
     private static let jobs = SerialJobs<CGImage>(timeLimit: 30)

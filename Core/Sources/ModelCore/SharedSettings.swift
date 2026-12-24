@@ -5,7 +5,7 @@ import os
 public enum SharedSettings {
     /// Info.plist key with the app group name. The name starts with the team ID, which only
     /// the build settings know.
-    public static let appGroupInfoKey = "StepLookAppGroup"
+    public static let appGroupInfoKey = "PlastiLookAppGroup"
 
     /// nil when the main bundle does not name the group, as in unit tests.
     public static var suiteName: String? {
@@ -29,7 +29,7 @@ public enum SharedSettings {
 
     /// Runs once in a process. Silent outside the app and its extensions, where no group is expected.
     private static let reportMissingGroup: Void = {
-        guard let bundle = Bundle.main.bundleIdentifier, bundle.hasPrefix("local.steplook.app") else { return }
+        guard let bundle = Bundle.main.bundleIdentifier, bundle.hasPrefix("local.plastilook.app") else { return }
         Logger(subsystem: bundle, category: "settings")
             .error("The app group is unavailable, the settings of the app have no effect here")
     }()

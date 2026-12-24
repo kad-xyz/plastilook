@@ -1,6 +1,6 @@
 import Foundation
 
-/// Which formats StepLook previews and draws thumbnails for. The extensions ask on every request
+/// Which formats PlastiLook previews and draws thumbnails for. The extensions ask on every request
 /// and decline the files of a format that is off.
 public enum FormatSetting {
     private static func key(_ format: ModelFormat) -> String { "format.\(format.id).enabled" }

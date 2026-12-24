@@ -4,8 +4,8 @@ import XCTest
 /// `AppFormats.swift` is compiled into this bundle, see project.yml.
 final class AppFormatsTests: XCTestCase {
     func testFormats() {
-        XCTAssertEqual(AppFormats.registry.formats.map(\.id), ["step", "plasticity"])
-        XCTAssertEqual(format("a.step", "local.steplook.step")?.id, "step")
+        XCTAssertEqual(AppFormats.registry.formats.map(\.id), ["plasticity", "step"])
+        XCTAssertEqual(format("a.step", "local.plastilook.step")?.id, "step")
         XCTAssertEqual(format("a.plasticity", "com.plasticity.document")?.id, "plasticity")
         XCTAssertEqual(format("a.PLASTICITY", nil)?.id, "plasticity")
         XCTAssertNil(format("a.stl", "public.standard-tesselated-geometry-format"))

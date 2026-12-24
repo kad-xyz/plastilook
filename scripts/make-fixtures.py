@@ -1,4 +1,4 @@
-"""Generate the STEP fixtures used by the StepCore tests.
+"""Generate the STEP fixtures used by the tests of the package in Core.
 
 Usage, from the repository:
     make fixtures FIXTURES_ENV=<folder of a uv project with CadQuery installed>

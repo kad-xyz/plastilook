@@ -25,7 +25,7 @@ struct ContentView: View {
                 .frame(width: 80, height: 80)
                 .accessibilityHidden(true)
 
-            Text(verbatim: "StepLook")
+            Text(verbatim: "PlastiLook")
                 .font(.title.weight(.semibold))
                 .padding(.top, 4)
 

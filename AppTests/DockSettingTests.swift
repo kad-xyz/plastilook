@@ -4,7 +4,7 @@ import XCTest
 /// `DockSetting.swift` is compiled into this bundle, see project.yml.
 final class DockSettingTests: XCTestCase {
     func testDockSettingDefaultsOffAndMapsToPolicy() throws {
-        let suite = "steplook.tests.\(UUID())"
+        let suite = "plastilook.tests.\(UUID())"
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
         defer { defaults.removePersistentDomain(forName: suite) }
 

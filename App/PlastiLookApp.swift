@@ -2,7 +2,7 @@ import AppKit
 import SwiftUI
 
 @main
-struct StepLookApp: App {
+struct PlastiLookApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var delegate
 
     private let title = Bundle.main.object(forInfoDictionaryKey: "CFBundleName") as? String ?? ""

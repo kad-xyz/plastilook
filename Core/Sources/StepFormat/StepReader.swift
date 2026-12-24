@@ -14,7 +14,7 @@ extension ModelFormat {
     public static let step = ModelFormat(
         id: "step",
         displayName: "STEP (.step, .stp)",
-        contentTypes: ["com.shapr3d.step", "com.bambulab.step", "local.steplook.step"],
+        contentTypes: ["com.shapr3d.step", "com.bambulab.step", "local.plastilook.step"],
         fileExtensions: ["step", "stp"],
         providesThumbnails: true,
         enabledByDefault: true,
