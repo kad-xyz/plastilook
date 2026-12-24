@@ -7,6 +7,10 @@ struct PlasticityWriter {
         var normals: [SIMD3<Float>]
         var indices: [UInt32]
         var edgeVertices: [SIMD3<Float>]
+        /// Width of the stored indices; nil picks `uint32` from 65 536 vertices on.
+        var hasWideIndices: Bool?
+        /// Real files name the element type of the index buffer view.
+        var declaresIndexType = true
     }
 
     struct Node {
@@ -85,8 +89,10 @@ struct PlasticityWriter {
     func build() throws -> Output {
         var bin = Data()
         var bufferViews: [[String: Any]] = []
-        func addView(_ bytes: Data) -> Int {
-            bufferViews.append(["buffer": 0, "byteOffset": bin.count, "byteLength": bytes.count])
+        func addView(_ bytes: Data, type: String? = nil) -> Int {
+            var view: [String: Any] = ["buffer": 0, "byteOffset": bin.count, "byteLength": bytes.count]
+            if let type { view["type"] = type }
+            bufferViews.append(view)
             bin.append(bytes)
             return bufferViews.count - 1
         }
@@ -98,8 +104,12 @@ struct PlasticityWriter {
         var jsonMeshes: [[String: Any]] = []
         for mesh in meshes {
             let positions = addView(Self.bytes(of: mesh.positions))
-            let normals = addView(Self.bytes(of: mesh.normals))
-            let indices = addView(Self.bytes(of: mesh.indices, wide: mesh.positions.count >= 65_536))
+            let normals = addView(Self.bytes(of: mesh.normals), type: "float32")
+            let isWide = mesh.hasWideIndices ?? (mesh.positions.count >= 65_536)
+            let indices = addView(
+                Self.bytes(of: mesh.indices, wide: isWide),
+                type: mesh.declaresIndexType ? (isWide ? "uint32" : "uint16") : nil
+            )
             let edges = addView(Self.bytes(of: mesh.edgeVertices))
             meshEndsInBin.append(bin.count)
             let triangles: [String: Any] = [

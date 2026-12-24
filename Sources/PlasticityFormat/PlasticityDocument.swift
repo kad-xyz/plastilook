@@ -44,11 +44,12 @@ public struct PlasticityDocument: Sendable {
 /// Display mesh of a part, in metres, Z up.
 public struct PlasticityMesh: Sendable {
     public var positions: [SIMD3<Float>]
-    /// Same count as `positions`.
+    /// Same count as `positions`. A normal that is not finite in the file is zero here.
     public var normals: [SIMD3<Float>]
     /// Three per triangle; every index is less than `positions.count`.
     public var indices: [UInt32]
-    /// Vertices of the edge line primitive in stored order. How they join into lines is not known.
+    /// Edge lines as separate segments: vertices 0 and 1 are the ends of the first one, 2 and 3
+    /// of the second, and so on. The count is even.
     public var edgeVertices: [SIMD3<Float>]
 
     public init(
@@ -70,9 +71,11 @@ public struct PlasticityInstance: Sendable {
     public var name: String
     /// Index into `PlasticityDocument.meshes`.
     public var meshIndex: Int
-    /// Mesh to world, in metres.
+    /// Mesh to world, in metres. Mirrored instances are common: their determinant is negative,
+    /// which reverses the winding of the triangles.
     public var transform: simd_float4x4
-    /// `baseColorFactor` as stored; nil if there is no material or it has no color.
+    /// `baseColorFactor` as stored, in linear light, not sRGB encoded. nil if there is no
+    /// material or it has no color.
     public var baseColor: SIMD4<Float>?
 
     public init(name: String, meshIndex: Int, transform: simd_float4x4, baseColor: SIMD4<Float>? = nil) {
@@ -87,7 +90,7 @@ public struct PlasticityInstance: Sendable {
 public struct PlasticityCamera: Sendable {
     public var isOrthographic: Bool
     public var position: SIMD3<Float>
-    /// Read in the x, y, z, w order that glTF uses, not normalized.
+    /// Camera to world, as stored, not normalized. The camera looks along its -Z axis, +Y is up.
     public var rotation: simd_quatf
     public var target: SIMD3<Float>?
 

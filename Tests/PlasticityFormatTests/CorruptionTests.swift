@@ -145,6 +145,64 @@ final class CorruptionTests: XCTestCase {
         ])
     }
 
+    /// Edge lines are pairs of vertices.
+    func testOddNumberOfEdgeVertices() throws {
+        var writer = Fixtures.cube()
+        writer.meshes[0].edgeVertices.removeLast()
+        let document = try PlasticityFile.read(writer.build().data)
+        XCTAssertEqual(document.instances.count, 1)
+        XCTAssertEqual(document.meshes.first?.edgeVertices, [])
+        XCTAssertEqual(document.skipped, [
+            PlasticitySkipped(name: "cube", reason: "edge lines: the number of vertices is odd")
+        ])
+    }
+
+    func testUnknownIndexType() throws {
+        for type: Any in ["uint8", 5] {
+            var writer = Fixtures.twoParts()
+            writer.replace("bufferViews", .index(writer.bufferView(mesh: 0, .indices)), "type", with: type)
+            let document = try PlasticityFile.read(writer.build().data)
+            XCTAssertEqual(document.instances.map(\.name), ["b"])
+            XCTAssertEqual(document.skipped, [
+                PlasticitySkipped(name: "a", reason: "the type of the indices is unknown")
+            ])
+        }
+    }
+
+    func testNonFiniteNormalsBecomeZero() throws {
+        var writer = Fixtures.cube()
+        writer.meshes[0].normals[1].y = .nan
+        writer.meshes[0].normals[6].z = -.infinity
+        let document = try PlasticityFile.read(writer.build().data)
+
+        var expected = Writer.Mesh.cube.normals
+        expected[1] = .zero
+        expected[6] = .zero
+        XCTAssertEqual(document.instances.count, 1)
+        XCTAssertEqual(document.meshes.first?.normals, expected)
+        XCTAssertEqual(document.skipped, [])
+    }
+
+    func testUnreadableCamera() throws {
+        let cases: [(key: String, value: Any)] = [
+            ("rotation", [0, 0, 0, 0]),
+            ("rotation", [0, 0, 1]),
+            ("translation", "origin")
+        ]
+        for (key, value) in cases {
+            var writer = Fixtures.cube()
+            writer.camera = .init(
+                type: "perspective", translation: [1, 2, 3], rotation: [0, 0, 0, 1], target: [0, 0, 0]
+            )
+            writer.replace("viewports", 0, "camera", .key(key), with: value)
+            let document = try PlasticityFile.read(writer.build().data)
+            XCTAssertNil(document.camera)
+            XCTAssertEqual(document.instances.count, 1)
+            XCTAssertEqual(document.thumbnailPNG, Fixtures.thumbnail)
+            XCTAssertEqual(document.skipped, [PlasticitySkipped(name: nil, reason: "the camera is unreadable")])
+        }
+    }
+
     func testIndexBeyondVertexCount() throws {
         var writer = Fixtures.twoParts()
         writer.meshes[0].indices[35] = 8
@@ -324,6 +382,20 @@ final class CorruptionTests: XCTestCase {
             maxFileBytes: Int64(data.count), maxNodes: 3, maxDepth: 1, maxInstances: 2, maxTotalTriangles: 13
         )
         XCTAssertEqual(try PlasticityFile.read(data, limits: exact).instances.count, 2)
+    }
+
+    func testJSONSizeLimitIsEnforced() throws {
+        let output = try Fixtures.cube().build()
+        let size = output.jsonChunk.count - 8
+        XCTAssertEqual(PlasticityLimits.default.maxJSONBytes, 256 * 1024 * 1024)
+        XCTAssertEqual(
+            try PlasticityFile.read(output.data, limits: PlasticityLimits(maxJSONBytes: size)).instances.count, 1
+        )
+        assertRead(
+            output.data,
+            limits: PlasticityLimits(maxJSONBytes: size - 1),
+            throws: .corrupt("the JSON chunk is larger than \(size - 1) bytes")
+        )
     }
 
     func testVertexBudgetFollowsTriangleLimit() throws {

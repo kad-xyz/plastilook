@@ -113,6 +113,24 @@ final class ReaderTests: XCTestCase {
         XCTAssertEqual(document.instances.map(\.name), ["", ""])
     }
 
+    func testTransformsOnGroupAndPartNodes() throws {
+        // A quarter turn about Z: x becomes y.
+        let turn: [Double] = [0, 1, 0, 0, -1, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]
+        let writer = PlasticityWriter(meshes: [.triangle], nodes: [
+            .init(kind: .group([1, 3])),
+            .init(kind: .group([2]), transform: turn),
+            .init(kind: .part(mesh: 0), name: "in group", transform: Fixtures.translation(1, 0, 0)),
+            .init(kind: .part(mesh: 0), name: "alone", transform: Fixtures.translation(1, 0, 0))
+        ])
+        let document = try PlasticityFile.read(writer.build().data)
+        XCTAssertEqual(document.instances.map(\.name), ["in group", "alone"])
+        XCTAssertEqual(document.instances.map { $0.transform.columns.3 }, [
+            SIMD4<Float>(0, 1, 0, 1),
+            SIMD4<Float>(1, 0, 0, 1)
+        ])
+        XCTAssertEqual(document.instances.first?.transform.columns.0, SIMD4<Float>(0, 1, 0, 0))
+    }
+
     func testHiddenAndInvisibleSourcesStillDrawInstances() throws {
         for isHidden in [true, false] {
             let writer = PlasticityWriter(meshes: [.cube], nodes: [
@@ -138,6 +156,21 @@ final class ReaderTests: XCTestCase {
         XCTAssertEqual(document.instances.map(\.name), ["visible"])
     }
 
+    /// Only the source node itself is shown again by an instance, not what is hidden inside it.
+    func testHiddenChildOfAnInstancedGroupIsNotDrawn() throws {
+        let writer = PlasticityWriter(meshes: [.cube], nodes: [
+            .init(kind: .group([1, 4])),
+            .init(kind: .group([2, 3])),
+            .init(kind: .part(mesh: 0), name: "visible"),
+            .init(kind: .part(mesh: 0), name: "hidden", isHidden: true),
+            .init(kind: .instance(of: 1), transform: Fixtures.translation(1, 0, 0))
+        ])
+        let document = try PlasticityFile.read(writer.build().data)
+        XCTAssertEqual(document.instances.map(\.name), ["visible", "visible"])
+        XCTAssertEqual(document.instances.map { $0.transform.columns.3.x }, [0, 1])
+        XCTAssertEqual(document.skipped, [])
+    }
+
     func testMaterialResolutionOrder() throws {
         var writer = PlasticityWriter(meshes: [.triangle], nodes: [
             .init(kind: .group([1, 2, 3, 4, 5, 6])),
@@ -158,6 +191,49 @@ final class ReaderTests: XCTestCase {
         XCTAssertEqual(document.instances.map(\.name), ["own", "bare", "own", "bare", "grouped", "grouped"])
         XCTAssertEqual(document.instances.map(\.baseColor), [red, nil, red, green, blue, green])
         XCTAssertEqual(document.skipped, [])
+    }
+
+    func testNearestOfNestedGroupMaterialsIsUsed() throws {
+        var writer = PlasticityWriter(meshes: [.triangle], nodes: [
+            .init(kind: .group([1])),
+            .init(kind: .group([2, 3]), material: 0),
+            .init(kind: .part(mesh: 0), name: "outer"),
+            .init(kind: .group([4]), material: 1),
+            .init(kind: .part(mesh: 0), name: "inner")
+        ])
+        writer.materials = [[1, 0, 0, 1], [0, 1, 0, 1]]
+        let document = try PlasticityFile.read(writer.build().data)
+        XCTAssertEqual(document.instances.map(\.name), ["outer", "inner"])
+        XCTAssertEqual(document.instances.map(\.baseColor), [SIMD4<Float>(1, 0, 0, 1), SIMD4<Float>(0, 1, 0, 1)])
+    }
+
+    /// The instance node closest to the part wins, and both transforms apply.
+    func testInstanceOfAnInstance() throws {
+        let red = SIMD4<Float>(1, 0, 0, 1)
+        let green = SIMD4<Float>(0, 1, 0, 1)
+        let cases: [(inner: Int?, outer: Int?, innerColor: SIMD4<Float>?, outerColor: SIMD4<Float>?)] = [
+            (0, 1, red, red),
+            (0, nil, red, red),
+            (nil, 1, nil, green),
+            (nil, nil, nil, nil)
+        ]
+        for (inner, outer, innerColor, outerColor) in cases {
+            var writer = PlasticityWriter(meshes: [.triangle], nodes: [
+                .init(kind: .group([1, 2, 3])),
+                .init(kind: .part(mesh: 0), name: "part"),
+                .init(kind: .instance(of: 1), material: inner, transform: Fixtures.translation(1, 0, 0)),
+                .init(kind: .instance(of: 2), material: outer, transform: Fixtures.translation(0, 2, 0))
+            ])
+            writer.materials = [[1, 0, 0, 1], [0, 1, 0, 1]]
+            let document = try PlasticityFile.read(writer.build().data)
+            XCTAssertEqual(document.instances.map(\.transform), [
+                matrix_identity_float4x4,
+                Fixtures.translationMatrix(1, 0, 0),
+                Fixtures.translationMatrix(1, 2, 0)
+            ])
+            XCTAssertEqual(document.instances.map(\.baseColor), [nil, innerColor, outerColor])
+            XCTAssertEqual(document.skipped, [])
+        }
     }
 
     func testMaterialWithoutColorAndMissingMaterial() throws {
@@ -210,26 +286,45 @@ final class ReaderTests: XCTestCase {
         XCTAssertNil(document.camera)
     }
 
-    func testIndexWidthFollowsBufferLength() throws {
-        let count = 70_000
-        let large = PlasticityWriter.Mesh(
+    /// Vertices on a line, with triangles that reach the last one.
+    private static func line(vertexCount count: Int) -> PlasticityWriter.Mesh {
+        let last = UInt32(count - 1)
+        return PlasticityWriter.Mesh(
             positions: (0..<count).map { SIMD3<Float>(Float($0), 0, 1) },
             normals: [SIMD3<Float>](repeating: SIMD3<Float>(0, 0, 1), count: count),
-            indices: [0, 1, 2, 65_535, 65_536, 65_537, 69_997, 69_998, 69_999],
+            indices: [0, 1, 2, last - 2, last - 1, last],
             edgeVertices: []
         )
-        let writer = PlasticityWriter(meshes: [large, .cube], nodes: [
-            .init(kind: .group([1, 2])),
-            .init(kind: .part(mesh: 0)),
-            .init(kind: .part(mesh: 1))
-        ])
-        let document = try PlasticityFile.read(writer.build().data)
+    }
 
-        XCTAssertEqual(document.skipped, [])
-        XCTAssertEqual(document.meshes.count, 2)
-        XCTAssertEqual(document.meshes.first?.indices, large.indices)
-        XCTAssertEqual(document.meshes.first?.positions, large.positions)
-        XCTAssertEqual(document.meshes.last?.indices, PlasticityWriter.Mesh.cube.indices)
+    private static func onePart(_ mesh: PlasticityWriter.Mesh) -> PlasticityWriter {
+        PlasticityWriter(meshes: [mesh], nodes: [
+            .init(kind: .group([1])),
+            .init(kind: .part(mesh: 0), name: "part")
+        ])
+    }
+
+    func testDeclaredIndexTypeDecidesTheWidth() throws {
+        for (vertexCount, isWide) in [(8, false), (8, true), (65_536, false), (65_536, true), (70_000, true)] {
+            var mesh = Self.line(vertexCount: vertexCount)
+            mesh.hasWideIndices = isWide
+            let document = try PlasticityFile.read(Self.onePart(mesh).build().data)
+            XCTAssertEqual(document.skipped, [], "\(vertexCount) vertices, wide: \(isWide)")
+            XCTAssertEqual(document.meshes.first?.indices, mesh.indices, "\(vertexCount) vertices, wide: \(isWide)")
+        }
+    }
+
+    /// Without a declared type the width is `uint16` up to 65 535 vertices and `uint32` from 65 536 on.
+    func testUndeclaredIndexWidthFollowsVertexCount() throws {
+        for (vertexCount, isWide) in [(8, false), (65_535, false), (65_536, true), (70_000, true)] {
+            var mesh = Self.line(vertexCount: vertexCount)
+            mesh.declaresIndexType = false
+            mesh.hasWideIndices = isWide
+            let document = try PlasticityFile.read(Self.onePart(mesh).build().data)
+            XCTAssertEqual(document.skipped, [], "\(vertexCount) vertices")
+            XCTAssertEqual(document.meshes.first?.positions.count, vertexCount)
+            XCTAssertEqual(document.meshes.first?.indices, mesh.indices, "\(vertexCount) vertices")
+        }
     }
 
     func testSeveralTrianglePrimitivesAreJoined() throws {

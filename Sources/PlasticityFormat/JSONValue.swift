@@ -40,10 +40,10 @@ enum JSONValue {
 
     /// Exactly `count` finite numbers.
     static func doubles(_ value: Any?, count: Int) -> [Double]? {
-        guard let array = array(value), array.count == count else { return nil }
+        guard let elements = array(value), elements.count == count else { return nil }
         var result: [Double] = []
         result.reserveCapacity(count)
-        for element in array {
+        for element in elements {
             guard let double = number(element)?.doubleValue, double.isFinite else { return nil }
             result.append(double)
         }

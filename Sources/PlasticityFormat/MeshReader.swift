@@ -73,9 +73,7 @@ struct MeshReader {
         guard try vectorCount(normalBytes, role: "NORMAL") == vertexCount else {
             throw Unreadable(reason: "POSITION and NORMAL differ in length")
         }
-        // The JSON gives no index count, so the width follows from the vertex count.
-        // Only 16-bit indices were seen in real files; 32-bit ones are an assumption.
-        let indexWidth = vertexCount < 65_536 ? 2 : 4
+        let indexWidth = try indexWidth(of: primitive["indices"], vertexCount: vertexCount)
         guard indexBytes.count % (3 * indexWidth) == 0 else {
             throw Unreadable(reason: "the length of indices is not a whole number of triangles")
         }
@@ -92,8 +90,8 @@ struct MeshReader {
         try Self.spend(decodedBytes, from: &remainingDecodedBytes, unit: Self.decodedBytesUnit)
 
         mesh.indices += try indices(in: indexBytes, width: indexWidth, vertexCount: vertexCount, firstIndex: firstIndex)
-        mesh.positions += try vectors(in: positionBytes, mustBeFinite: true)
-        mesh.normals += try vectors(in: normalBytes, mustBeFinite: false)
+        mesh.positions += try vectors(in: positionBytes, nonFinite: .isAnError)
+        mesh.normals += try vectors(in: normalBytes, nonFinite: .becomesZero)
     }
 
     private mutating func appendEdges(of primitive: [String: Any], to mesh: inout PlasticityMesh) throws {
@@ -102,7 +100,10 @@ struct MeshReader {
         let count = try vectorCount(bytes, role: "POSITION")
         try Self.spend(count, from: &remainingEdgeVertices, unit: "edge vertices")
         try Self.spend(count * Self.decodedVectorSize, from: &remainingDecodedBytes, unit: Self.decodedBytesUnit)
-        mesh.edgeVertices += try vectors(in: bytes, mustBeFinite: true)
+        guard count % 2 == 0 else {
+            throw Unreadable(reason: "the number of vertices is odd")
+        }
+        mesh.edgeVertices += try vectors(in: bytes, nonFinite: .isAnError)
     }
 
     // MARK: - Buffer views
@@ -122,6 +123,20 @@ struct MeshReader {
         return offset..<end
     }
 
+    /// Bytes per index. Every real file seen names the type, always `uint16`. Without a name the
+    /// width follows from the vertex count.
+    private func indexWidth(of reference: Any?, vertexCount: Int) throws -> Int {
+        guard let index = JSONValue.int(reference), bufferViews.indices.contains(index),
+              let type = JSONValue.present(JSONValue.object(bufferViews[index])?["type"]) else {
+            return vertexCount < 65_536 ? 2 : 4
+        }
+        switch JSONValue.string(type) {
+        case "uint16": return 2
+        case "uint32": return 4
+        default: throw Unreadable(reason: "the type of the indices is unknown")
+        }
+    }
+
     private func vectorCount(_ range: Range<Int>, role: String) throws -> Int {
         guard range.count % Self.vectorSize == 0 else {
             throw Unreadable(reason: "the length of \(role) is not a whole number of vertices")
@@ -129,9 +144,13 @@ struct MeshReader {
         return range.count / Self.vectorSize
     }
 
+    private enum NonFinite {
+        case isAnError, becomesZero
+    }
+
     /// `range` comes from `view`, so it is inside `bin`. Vectors are 12 bytes in the file
     /// and 16 in memory, which rules out a plain copy.
-    private func vectors(in range: Range<Int>, mustBeFinite: Bool) throws -> [SIMD3<Float>] {
+    private func vectors(in range: Range<Int>, nonFinite: NonFinite) throws -> [SIMD3<Float>] {
         let count = range.count / Self.vectorSize
         var allFinite = true
         let result = bin.withUnsafeBytes { (bytes: UnsafeRawBufferPointer) -> [SIMD3<Float>] in
@@ -141,14 +160,15 @@ struct MeshReader {
                     let x = Self.float(bytes, at: offset)
                     let y = Self.float(bytes, at: offset + 4)
                     let z = Self.float(bytes, at: offset + 8)
-                    allFinite = allFinite && x.isFinite && y.isFinite && z.isFinite
-                    buffer[i] = SIMD3<Float>(x, y, z)
+                    let isFinite = x.isFinite && y.isFinite && z.isFinite
+                    allFinite = allFinite && isFinite
+                    buffer[i] = isFinite ? SIMD3<Float>(x, y, z) : .zero
                     offset += Self.vectorSize
                 }
                 initializedCount = count
             }
         }
-        if mustBeFinite && !allFinite {
+        if nonFinite == .isAnError && !allFinite {
             throw Unreadable(reason: "a vertex position is not finite")
         }
         return result

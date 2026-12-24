@@ -26,6 +26,9 @@ public struct PlasticityLimits: Sendable {
     /// byte once takes at most 2 times its size, so the rest is room for shared buffer views.
     public var maxDecodedBytesPerBufferByte: Int
 
+    /// Bounds the JSON chunk before it is parsed, because the parsed tree takes several times its size.
+    public var maxJSONBytes: Int
+
     public static let `default` = PlasticityLimits()
 
     public init(
@@ -34,7 +37,8 @@ public struct PlasticityLimits: Sendable {
         maxDepth: Int = 64,
         maxInstances: Int = 1_000_000,
         maxTotalTriangles: Int = 20_000_000,
-        maxDecodedBytesPerBufferByte: Int = 4
+        maxDecodedBytesPerBufferByte: Int = 4,
+        maxJSONBytes: Int = 256 * 1024 * 1024
     ) {
         self.maxFileBytes = maxFileBytes
         self.maxNodes = maxNodes
@@ -42,13 +46,23 @@ public struct PlasticityLimits: Sendable {
         self.maxInstances = maxInstances
         self.maxTotalTriangles = maxTotalTriangles
         self.maxDecodedBytesPerBufferByte = maxDecodedBytesPerBufferByte
+        self.maxJSONBytes = maxJSONBytes
     }
 }
 
 /// Reads `.plasticity` files.
 ///
-/// Reading throws only when neither the scene nor the thumbnail can be offered.
-/// Smaller problems are listed in `PlasticityDocument.skipped`.
+/// Reading throws when the scene cannot be used at all:
+/// - the signature or the container version is wrong;
+/// - the file ends inside the header or the JSON chunk, or has no JSON chunk;
+/// - the JSON cannot be parsed or is not an object;
+/// - there is no scene root;
+/// - one of `PlasticityLimits` is exceeded, except `maxDepth`;
+/// - reading is cancelled.
+///
+/// It then throws even if the file holds an intact thumbnail. All other problems are listed
+/// in `PlasticityDocument.skipped`, and the rest of the file is returned; `instances` is
+/// empty if no mesh can be read.
 public enum PlasticityFile {
     /// Throws `PlasticityError`, or a Foundation error if the file cannot be opened.
     public static func read(
@@ -72,6 +86,9 @@ public enum PlasticityFile {
         let container = try Container(data)
         if isCancelled() { throw PlasticityError.cancelled }
 
+        guard container.json.count <= limits.maxJSONBytes else {
+            throw PlasticityError.corrupt("the JSON chunk is larger than \(limits.maxJSONBytes) bytes")
+        }
         guard let parsed = try? JSONSerialization.jsonObject(with: container.json) else {
             throw PlasticityError.corrupt("the JSON chunk cannot be parsed")
         }
