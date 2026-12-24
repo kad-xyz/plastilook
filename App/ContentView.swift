@@ -6,8 +6,9 @@ struct ContentView: View {
     let strings: UIStrings = .english
 
     @Environment(\.openURL) private var openURL
+    @State private var showInDock = DockSetting.isOn()
 
-    // TODO(integration): verify on macOS 27 that this opens "Login Items & Extensions".
+    /// General → Login Items & Extensions. The pane itself is titled "Login Items".
     private static let settingsURL = URL(
         string: "x-apple.systempreferences:com.apple.LoginItems-Settings.extension"
     )!
@@ -42,6 +43,15 @@ struct ContentView: View {
             .keyboardShortcut(.defaultAction)
             .padding(.top, 16)
 
+            Toggle(isOn: $showInDock) {
+                Text(verbatim: strings.showInDock)
+            }
+            .padding(.top, 16)
+            .onChange(of: showInDock) { _, on in
+                DockSetting.set(on)
+                AppDelegate.applyDockSetting()
+            }
+
             Spacer(minLength: 8)
 
             Text(verbatim: "\(strings.versionLabel) \(version)")
@@ -50,6 +60,6 @@ struct ContentView: View {
         }
         .padding(.horizontal, 40)
         .padding(.vertical, 20)
-        .frame(width: 460, height: 300)
+        .frame(width: 460, height: 340)
     }
 }

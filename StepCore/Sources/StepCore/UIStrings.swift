@@ -5,7 +5,7 @@ public struct UIStrings: Sendable {
     public var unit: String
     public var partsLabel, trianglesLabel: String
     public var groupingSeparator: String
-    public var appHint, openSettings, versionLabel: String
+    public var appHint, openSettings, showInDock, versionLabel: String
 
     public static let english = UIStrings(
         notStep: "Not a STEP file",
@@ -19,6 +19,7 @@ public struct UIStrings: Sendable {
         groupingSeparator: ",",
         appHint: "To preview STEP files with Space, enable both StepLook extensions in System Settings → General → Login Items & Extensions → Quick Look.",
         openSettings: "Open Settings",
+        showInDock: "Show in Dock and menu bar",
         versionLabel: "Version"
     )
 }

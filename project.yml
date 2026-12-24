@@ -79,14 +79,15 @@ targets:
       - package: StepCore
         product: StepCore
 
-  # A bundle without a host application: an extension cannot host tests, so the one file
-  # under test is compiled into the bundle.
+  # A bundle without a host application: an extension cannot host tests, so the files
+  # under test are compiled into the bundle.
   StepLookTests:
     type: bundle.unit-test
     platform: macOS
     sources:
       - AppTests
       - path: Preview/PreviewLoader.swift
+      - path: App/DockSetting.swift
       - path: StepCore/Tests/StepCoreTests/Fixtures
         type: folder
         buildPhase: resources

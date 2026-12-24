@@ -43,6 +43,10 @@ final class ModelInfoTests: XCTestCase {
         XCTAssertEqual(StepError.cancelled.message(), "")
     }
 
+    func testShowInDockString() {
+        XCTAssertEqual(UIStrings.english.showInDock, "Show in Dock and menu bar")
+    }
+
     /// One dummy part holds all the triangles; `parts` only sets the stored count.
     private func model(
         min: SIMD3<Double> = .zero,

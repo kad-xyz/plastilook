@@ -39,6 +39,7 @@ quit:
 	done; echo "error: StepLook is still running"; exit 1
 
 # Without `-R -trusted` the extensions vanish from pluginkit after the app is replaced.
+# This is enough to register them: the app does not have to be launched.
 # Copies in the build folder are unregistered so that they do not shadow the installed one.
 install: build
 	@test -d "$(BUILT_APP)" || { echo "error: $(BUILT_APP) not found"; exit 1; }
@@ -48,7 +49,6 @@ install: build
 	-@"$(LSREGISTER)" -u "$(BUILT_APP)"
 	@if [ -d "$(DEBUG_APP)" ]; then "$(LSREGISTER)" -u "$(DEBUG_APP)" || true; fi
 	"$(LSREGISTER)" -f -R -trusted "$(APP)"
-	open "$(APP)"
 	qlmanage -r
 	qlmanage -r cache
 	@sleep 2

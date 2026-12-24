@@ -24,8 +24,8 @@ make install
 
 `Local.xcconfig` is ignored by git. The first build downloads the OpenCascade package and takes a few minutes.
 
-`make install` builds a Release version, replaces `/Applications/StepLook.app`, registers the extensions and
-opens the app once. The last lines it prints should name both extensions:
+`make install` builds a Release version, replaces `/Applications/StepLook.app` and registers the extensions.
+The app is not opened: the extensions work without it. The last lines it prints should name both extensions:
 
 - `local.steplook.app.preview`
 - `local.steplook.app.thumbnail`
@@ -34,6 +34,14 @@ opens the app once. The last lines it prints should name both extensions:
 
 Open **System Settings → General → Login Items & Extensions → Quick Look** and enable both StepLook
 extensions. The button in the StepLook window opens these settings.
+
+## The app window
+
+macOS starts the extensions by itself, so StepLook does not have to be running. Its window has no Dock icon and
+no menu bar; turn on **Show in Dock and menu bar** in the window to get both. Closing the window quits the app.
+
+After the switch is turned off, the Dock may keep the icon among recent apps for a while, without the dot that
+marks a running app.
 
 ## Check that it works
 
