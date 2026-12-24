@@ -422,6 +422,12 @@ final class CorruptionTests: XCTestCase {
         let document = try PlasticityFile.read(writer.build().data, limits: limits)
         XCTAssertEqual(document.meshes.first?.edgeVertices.count, 6)
 
+        // An odd number of vertices is not decoded, so it does not count.
+        writer.meshes[0].edgeVertices.append(SIMD3<Float>(0, 1, 0))
+        XCTAssertEqual(try PlasticityFile.read(writer.build().data, limits: limits).skipped, [
+            PlasticitySkipped(name: nil, reason: "edge lines: the number of vertices is odd")
+        ])
+
         writer.meshes[0].edgeVertices.append(SIMD3<Float>(0, 1, 0))
         assertRead(try writer.build().data, limits: limits, throws: .corrupt("too many edge vertices"))
     }

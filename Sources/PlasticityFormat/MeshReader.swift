@@ -98,11 +98,11 @@ struct MeshReader {
         let attributes = JSONValue.object(primitive["attributes"])
         let bytes = try view(attributes?["POSITION"], role: "POSITION")
         let count = try vectorCount(bytes, role: "POSITION")
-        try Self.spend(count, from: &remainingEdgeVertices, unit: "edge vertices")
-        try Self.spend(count * Self.decodedVectorSize, from: &remainingDecodedBytes, unit: Self.decodedBytesUnit)
         guard count % 2 == 0 else {
             throw Unreadable(reason: "the number of vertices is odd")
         }
+        try Self.spend(count, from: &remainingEdgeVertices, unit: "edge vertices")
+        try Self.spend(count * Self.decodedVectorSize, from: &remainingDecodedBytes, unit: Self.decodedBytesUnit)
         mesh.edgeVertices += try vectors(in: bytes, nonFinite: .isAnError)
     }
 
