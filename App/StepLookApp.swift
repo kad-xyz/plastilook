@@ -32,7 +32,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         NSApp.setActivationPolicy(DockSetting.policy(DockSetting.isOn()))
         // On the next turn of the run loop: at launch the window is not on screen yet.
         DispatchQueue.main.async {
-            NSApp.activate()
+            // Plain `activate()` is refused after a launch from Finder: the window opens inactive.
+            NSApp.activate(ignoringOtherApps: true)
             // The system may refuse to activate the app; the window must be visible anyway.
             for window in NSApp.windows where window.canBecomeMain {
                 window.makeKeyAndOrderFront(nil)
