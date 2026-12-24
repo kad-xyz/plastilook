@@ -51,15 +51,15 @@ private enum PlasticityLoader {
             // A model with too many is still drawn, without any.
             let edgeVertexCount = instances.reduce(0) { $0 + document.meshes[$1.meshIndex].edgeVertices.count }
             let hasEdges = edgeVertexCount <= options.maxTriangles
-            let polylines = try document.meshes.map { mesh in
-                if isCancelled() { throw ModelError.cancelled }
-                return hasEdges ? polylines(mesh.edgeVertices) : []
-            }
+            // By mesh, and only for meshes that are drawn: one without triangles may hold millions of lines.
+            var linesOfMesh: [Int: [[SIMD3<Float>]]] = [:]
             parts.reserveCapacity(instances.count)
             for instance in instances {
                 if isCancelled() { throw ModelError.cancelled }
                 let mesh = document.meshes[instance.meshIndex]
-                guard let (part, partLow, partHigh) = part(instance, mesh, polylines[instance.meshIndex]) else {
+                let lines = linesOfMesh[instance.meshIndex] ?? (hasEdges ? polylines(mesh.edgeVertices) : [])
+                linesOfMesh[instance.meshIndex] = lines
+                guard let (part, partLow, partHigh) = part(instance, mesh, lines) else {
                     unread += 1
                     continue
                 }
