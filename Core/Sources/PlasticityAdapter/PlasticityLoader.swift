@@ -1,9 +1,7 @@
 import Foundation
-import ImageIO
 import ModelCore
 import PlasticityFormat
 import simd
-import UniformTypeIdentifiers
 
 public struct PlasticityReader: ModelReader {
     public init() {}
@@ -69,7 +67,7 @@ private enum PlasticityLoader {
             }
         }
 
-        let image = document.thumbnailPNG.flatMap { isPicture($0) ? $0 : nil }
+        let image = document.thumbnailPNG.flatMap { SavedPicture.isUsable($0) ? $0 : nil }
         var fallbackReason: FallbackReason?
         if parts.isEmpty {
             let reason: FallbackReason = isTooHeavy ? .tooLarge : unread > 0 ? .damaged : .empty
@@ -241,16 +239,5 @@ private enum PlasticityLoader {
         let line = generator.prefix(200).split(whereSeparator: \.isNewline).first ?? ""
         let text = line.trimmingCharacters(in: .whitespaces).prefix(60)
         return text.isEmpty ? nil : String(text)
-    }
-
-    /// Reads the headers only. Plasticity saves one picture of 512 x 512 pixels.
-    private static func isPicture(_ data: Data) -> Bool {
-        guard let source = CGImageSourceCreateWithData(data as CFData, nil),
-              CGImageSourceGetType(source) as String? == UTType.png.identifier,
-              CGImageSourceGetCount(source) == 1,
-              let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
-              let width = properties[kCGImagePropertyPixelWidth] as? Int,
-              let height = properties[kCGImagePropertyPixelHeight] as? Int else { return false }
-        return (1...4096).contains(width) && (1...4096).contains(height)
     }
 }
