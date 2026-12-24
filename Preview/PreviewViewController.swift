@@ -89,8 +89,9 @@ final class PreviewViewController: NSViewController, QLPreviewingController {
 
     /// The picture saved in the file, in place of a model without parts.
     private func showSavedImage(of model: Model) {
+        let reason = model.fallbackReason ?? .empty
         guard let image = model.fallbackImage.flatMap(NSImage.init(data:)), image.size.width > 0, image.size.height > 0 else {
-            return showError(.empty)
+            return showError(reason.error)
         }
         let picture = NSImageView(image: image)
         picture.imageScaling = .scaleProportionallyDown
@@ -98,7 +99,7 @@ final class PreviewViewController: NSViewController, QLPreviewingController {
         for axis in [NSLayoutConstraint.Orientation.horizontal, .vertical] {
             picture.setContentCompressionResistancePriority(.defaultLow, for: axis)
         }
-        showCentered([picture, message(strings.savedPreviewNote(model.fallbackReason ?? .empty))])
+        showCentered([picture, message(strings.savedPreviewNote(reason))])
         NSLayoutConstraint.activate([
             picture.widthAnchor.constraint(
                 equalTo: picture.heightAnchor, multiplier: image.size.width / image.size.height),

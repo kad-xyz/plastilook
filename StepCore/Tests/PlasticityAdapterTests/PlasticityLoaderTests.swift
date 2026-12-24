@@ -155,16 +155,16 @@ final class PlasticityLoaderTests: XCTestCase {
     func testBrokenMeshesGiveFallbackImageAndNoParts() throws {
         var writer = cube()
         writer.replace("bufferViews", with: [Any]())
-        XCTAssertThrowsError(try load(writer)) { XCTAssertEqual($0 as? ModelError, .empty) }
+        XCTAssertThrowsError(try load(writer)) { XCTAssertEqual($0 as? ModelError, .damaged) }
 
         // Bytes that are not a picture are as good as none.
         writer.thumbnail = Data([0x89, 0x50, 0x4E, 0x47, 1, 2, 3])
-        XCTAssertThrowsError(try load(writer)) { XCTAssertEqual($0 as? ModelError, .empty) }
+        XCTAssertThrowsError(try load(writer)) { XCTAssertEqual($0 as? ModelError, .damaged) }
 
         // Plasticity saves a PNG with one picture.
         for other in [try picture(.jpeg), try picture(.png, frames: 2)] {
             writer.thumbnail = other
-            XCTAssertThrowsError(try load(writer)) { XCTAssertEqual($0 as? ModelError, .empty) }
+            XCTAssertThrowsError(try load(writer)) { XCTAssertEqual($0 as? ModelError, .damaged) }
         }
 
         writer.thumbnail = try png()
@@ -176,6 +176,16 @@ final class PlasticityLoaderTests: XCTestCase {
         XCTAssertEqual(model.fallbackReason, .damaged)
         XCTAssertEqual(model.boundsMin, .zero)
         XCTAssertEqual(model.boundsMax, .zero)
+    }
+
+    /// The picture is the last chunk, so a half-downloaded file never has it.
+    func testFileCutInItsOnlyMeshIsDamaged() throws {
+        var writer = cube()
+        writer.thumbnail = try png()
+        let output = try writer.build()
+        for end in [output.binChunk.lowerBound + 20, output.meshEnds[0] - 300] {
+            assertLoad(Writer.truncate(output.data, to: end), throws: .damaged)
+        }
     }
 
     func testPartialFileReportsUnreadPartCount() throws {

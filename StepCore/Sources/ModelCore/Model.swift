@@ -63,6 +63,15 @@ public enum FallbackReason: Sendable {
     case tooLarge
     /// Nothing that could be drawn is readable.
     case damaged
+
+    /// What to report when there is no picture either.
+    public var error: ModelError {
+        switch self {
+        case .empty: .empty
+        case .tooLarge: .tooLarge
+        case .damaged: .damaged
+        }
+    }
 }
 
 public struct Model: Sendable {

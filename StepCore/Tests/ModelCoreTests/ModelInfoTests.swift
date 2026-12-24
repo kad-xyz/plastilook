@@ -33,6 +33,13 @@ final class ModelInfoTests: XCTestCase {
         }
     }
 
+    /// Shown when there is no picture, or it cannot be decoded.
+    func testFallbackReasonAsError() {
+        XCTAssertEqual(FallbackReason.damaged.error, .damaged)
+        XCTAssertEqual(FallbackReason.empty.error, .empty)
+        XCTAssertEqual(FallbackReason.tooLarge.error, .tooLarge)
+    }
+
     func testDimensionsGroupThousandsAndRoundUp() {
         let m = model(min: .init(-1000, 0, 0), max: .init(234.5, 99.96, 0.04))
         XCTAssertEqual(ModelInfo.dimensions(m), "1,234.5 × 100 × 0 mm")
