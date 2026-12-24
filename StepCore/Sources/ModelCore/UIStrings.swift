@@ -37,7 +37,7 @@ public struct UIStrings: Sendable {
         showInDock: "Show in Dock and menu bar",
         versionLabel: "Version",
         formatsTitle: "Formats",
-        formatsHint: "Finder may keep icons it has already drawn for a while."
+        formatsHint: "Finder keeps icons it has already drawn until the file changes."
     )
 
     public static let russian = UIStrings(
@@ -62,7 +62,7 @@ public struct UIStrings: Sendable {
         showInDock: "Показывать в Dock и строке меню",
         versionLabel: "Версия",
         formatsTitle: "Форматы",
-        formatsHint: "Уже показанные значки Finder может обновить не сразу."
+        formatsHint: "Уже показанные значки Finder обновит, только когда файл изменится."
     )
 
     /// Why the picture is shown and not the model.

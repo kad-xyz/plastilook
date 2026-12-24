@@ -79,8 +79,8 @@ final class ModelInfoTests: XCTestCase {
     func testFormatStrings() {
         XCTAssertEqual(UIStrings.english.formatsTitle, "Formats")
         XCTAssertEqual(UIStrings.russian.formatsTitle, "Форматы")
-        XCTAssertEqual(UIStrings.english.formatsHint, "Finder may keep icons it has already drawn for a while.")
-        XCTAssertEqual(UIStrings.russian.formatsHint, "Уже показанные значки Finder может обновить не сразу.")
+        XCTAssertEqual(UIStrings.english.formatsHint, "Finder keeps icons it has already drawn until the file changes.")
+        XCTAssertEqual(UIStrings.russian.formatsHint, "Уже показанные значки Finder обновит, только когда файл изменится.")
     }
 
     func testShowInDockString() {
