@@ -2,7 +2,7 @@
 public struct UIStrings: Sendable {
     public var wrongFormat, damaged, empty, tooLarge: String
     public var loading: String
-    /// Shown under the picture saved in a file whose geometry is not shown.
+    /// Shown under the picture saved in a file whose geometry is not shown, for whatever reason.
     public var savedPreviewNote: String
     /// Millimeters.
     public var unit: String
@@ -19,7 +19,7 @@ public struct UIStrings: Sendable {
         empty: "No geometry in file",
         tooLarge: "File is too large to preview",
         loading: "Loading model…",
-        savedPreviewNote: "Saved preview image — geometry could not be read",
+        savedPreviewNote: "Saved preview image — the model itself could not be shown",
         unit: "mm",
         centimeters: "cm",
         meters: "m",
@@ -40,7 +40,7 @@ public struct UIStrings: Sendable {
         empty: "В файле нет геометрии",
         tooLarge: "Файл слишком большой для предпросмотра",
         loading: "Загрузка модели…",
-        savedPreviewNote: "Сохранённая картинка — геометрию прочитать не удалось",
+        savedPreviewNote: "Сохранённая картинка — саму модель показать не удалось",
         unit: "мм",
         centimeters: "см",
         meters: "м",
