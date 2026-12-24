@@ -3,8 +3,9 @@ import simd
 
 public enum StepLoader {
     /// Held while a file is read. The kernel reads one file at a time anyway, but its own lock
-    /// cannot be left before the file has been parsed.
-    static let reading = NSLock()
+    /// cannot be left before the file has been parsed. Fair, because Quick Look asks for the shown
+    /// file first and then for its neighbors, which may be much larger.
+    static let reading = FairLock()
 
     /// Blocks until the model is ready; do not call on the main thread.
     /// `isCancelled` is polled while waiting for other loads, while the file is read and between
@@ -52,9 +53,7 @@ public enum StepLoader {
 
     /// Waits for the other loads to finish reading, then reads the file.
     private static func open(_ url: URL, isCancelled: @Sendable () -> Bool) throws -> any StepDocument {
-        repeat {
-            if isCancelled() { throw StepError.cancelled }
-        } while !reading.lock(before: Date(timeIntervalSinceNow: 0.05))
+        guard reading.lock(unless: isCancelled) else { throw StepError.cancelled }
         defer { reading.unlock() }
         if isCancelled() { throw StepError.cancelled }
         return try OCCTBackend().open(url, isCancelled: isCancelled)
