@@ -90,7 +90,7 @@ final class StepLoaderTests: XCTestCase {
 
     func testErrors() {
         XCTAssertThrowsError(try StepLoader.load(fixture("empty"), options: .preview)) { XCTAssertEqual($0 as? ModelError, .empty) }
-        XCTAssertThrowsError(try StepLoader.load(fixture("notstep"), options: .preview)) { XCTAssertEqual($0 as? ModelError, .notStep) }
+        XCTAssertThrowsError(try StepLoader.load(fixture("notstep"), options: .preview)) { XCTAssertEqual($0 as? ModelError, .wrongFormat) }
         XCTAssertThrowsError(try StepLoader.load(fixture("truncated"), options: .preview)) { XCTAssertEqual($0 as? ModelError, .damaged) }
         var o = MeshOptions.preview; o.maxFileBytes = 10
         XCTAssertThrowsError(try StepLoader.load(fixture("box"), options: o)) { XCTAssertEqual($0 as? ModelError, .tooLarge) }

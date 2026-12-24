@@ -32,7 +32,7 @@ final class ThumbnailProvider: QLThumbnailProvider {
         guard size.width > 0, size.height > 0, scale > 0 else { return nil }
         do {
             // The system chooses the extension by the type of the file, so this should not happen.
-            guard let format = AppFormats.registry.format(for: url) else { throw ModelError.notStep }
+            guard let format = AppFormats.registry.format(for: url) else { throw ModelError.wrongFormat }
             let model = try format.reader.load(url, options: .thumbnail, isCancelled: isCancelled)
             if isCancelled() { throw ModelError.cancelled }
             guard let image = ThumbnailRenderer.render(model, size: size, scale: scale) else {

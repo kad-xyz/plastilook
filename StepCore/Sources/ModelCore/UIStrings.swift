@@ -1,6 +1,6 @@
 /// All interface strings in one language.
 public struct UIStrings: Sendable {
-    public var notStep, damaged, empty, tooLarge: String
+    public var wrongFormat, damaged, empty, tooLarge: String
     public var loading: String
     public var unit: String
     public var partsLabel, trianglesLabel: String
@@ -8,7 +8,7 @@ public struct UIStrings: Sendable {
     public var appHint, openSettings, showInDock, versionLabel: String
 
     public static let english = UIStrings(
-        notStep: "Not a STEP file",
+        wrongFormat: "Not a valid file of this type",
         damaged: "File is damaged or incomplete",
         empty: "No geometry in file",
         tooLarge: "File is too large to preview",
@@ -24,7 +24,7 @@ public struct UIStrings: Sendable {
     )
 
     public static let russian = UIStrings(
-        notStep: "Это не STEP-файл",
+        wrongFormat: "Содержимое файла не соответствует его типу",
         damaged: "Файл повреждён или не дочитывается",
         empty: "В файле нет геометрии",
         tooLarge: "Файл слишком большой для предпросмотра",
@@ -51,7 +51,7 @@ extension ModelError {
     /// Empty for `cancelled`: there is nothing to show the user.
     public func message(_ s: UIStrings = .english) -> String {
         switch self {
-        case .notStep: s.notStep
+        case .wrongFormat: s.wrongFormat
         case .damaged: s.damaged
         case .empty: s.empty
         case .tooLarge: s.tooLarge

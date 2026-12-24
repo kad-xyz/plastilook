@@ -37,7 +37,7 @@ final class ModelInfoTests: XCTestCase {
 
     func testErrorMessages() {
         XCTAssertEqual(ModelError.empty.message(), "No geometry in file")
-        XCTAssertEqual(ModelError.notStep.message(), "Not a STEP file")
+        XCTAssertEqual(ModelError.wrongFormat.message(), "Not a valid file of this type")
         XCTAssertEqual(ModelError.damaged.message(), "File is damaged or incomplete")
         XCTAssertEqual(ModelError.tooLarge.message(), "File is too large to preview")
         XCTAssertEqual(ModelError.cancelled.message(), "")
@@ -52,6 +52,7 @@ final class ModelInfoTests: XCTestCase {
         XCTAssertEqual(ModelInfo.dimensions(m, .russian), "120 × 80 × 35.5 мм")
         XCTAssertEqual(ModelInfo.parts(m, .russian), "Деталей: 12")
         XCTAssertEqual(ModelInfo.triangles(m, .russian), "Треугольников: 48\u{00A0}210")
+        XCTAssertEqual(ModelError.wrongFormat.message(.russian), "Содержимое файла не соответствует его типу")
         XCTAssertEqual(ModelError.damaged.message(.russian), "Файл повреждён или не дочитывается")
         XCTAssertEqual(UIStrings.russian.showInDock, "Показывать в Dock и строке меню")
     }

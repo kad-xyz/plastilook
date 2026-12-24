@@ -48,7 +48,7 @@ final class PreviewLoader {
         _ url: URL, _ registry: FormatRegistry, _ token: LoadToken
     ) -> Result<Model, ModelError> {
         // The system chooses the extension by the type of the file, so this should not happen.
-        guard let format = registry.format(for: url) else { return .failure(.notStep) }
+        guard let format = registry.format(for: url) else { return .failure(.wrongFormat) }
         do {
             return .success(try format.reader.load(url, options: .preview, isCancelled: { token.isCancelled }))
         } catch let error as ModelError {

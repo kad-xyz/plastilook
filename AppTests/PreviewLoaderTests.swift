@@ -73,7 +73,7 @@ final class PreviewLoaderTests: XCTestCase {
         let done = expectation(description: "done")
         loader.load(try fixture("box")) { result in
             if case .failure(let error) = result {
-                XCTAssertEqual(error, .notStep)
+                XCTAssertEqual(error, .wrongFormat)
             } else {
                 XCTFail("there is no format to read the file with")
             }

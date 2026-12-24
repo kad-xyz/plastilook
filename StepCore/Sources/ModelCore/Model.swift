@@ -109,5 +109,5 @@ public struct MeshOptions: Sendable {
 }
 
 public enum ModelError: Error, Equatable {
-    case notStep, damaged, empty, tooLarge, cancelled
+    case wrongFormat, damaged, empty, tooLarge, cancelled
 }

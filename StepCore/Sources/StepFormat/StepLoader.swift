@@ -134,7 +134,7 @@ public enum StepLoader {
 
             try file.seek(toOffset: 0)
             let head = try file.read(upToCount: 256) ?? Data()
-            guard head.range(of: Data("ISO-10303-21".utf8)) != nil else { throw ModelError.notStep }
+            guard head.range(of: Data("ISO-10303-21".utf8)) != nil else { throw ModelError.wrongFormat }
 
             // A file cut between two records may still be read, with some parts missing.
             // The end mark is not always last: signatures may follow it.
