@@ -24,8 +24,11 @@ public struct ModelFormat: Sendable, Identifiable {
     public var providesThumbnails: Bool
     /// The limits depend on how fast the format is read.
     public var thumbnailOptions: MeshOptions
-    /// In seconds; nil for none. Above it the reader is cancelled and asked again with
-    /// `maxFileBytes` of zero, so it must then take no time: return a saved picture or throw.
+    /// In seconds; nil for none. Above it the reader is cancelled and then asked again, with
+    /// `maxFileBytes` of zero. No time is left by then and nothing limits the second call, so a
+    /// reader with a time limit must keep to this contract: if the file is larger than
+    /// `maxFileBytes`, it does not unpack or parse any part of the model. It returns the picture
+    /// saved in the file, or throws.
     public var thumbnailTimeLimit: Double?
     public var enabledByDefault: Bool
     public var reader: any ModelReader

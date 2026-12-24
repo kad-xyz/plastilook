@@ -141,7 +141,7 @@ all plates in it. The colors of filaments are in the settings of the project, no
 such a model is usually gray.
 
 Not shown: plates, supports, print settings and G-code, textures and mixed colors, slices, beam lattices. Encrypted
-parts cannot be read.
+parts cannot be read. Files in the ZIP64 format, which lib3mf always writes, are read like the others.
 
 - 3MF has neither normals nor edge lines, so they are worked out: faces that meet at less than about 30° look like one
   smooth surface, sharper edges get a line. This needs triangles that share their vertices, as in all real files tried.
@@ -236,8 +236,8 @@ The reader of `.plasticity` files has limits of its own: 20 million triangles in
 A `.3mf` model may have at most twice `maxTriangles` triangles, 3 million in the preview and 400,000 in a thumbnail, as
 many vertices, and 10,000 parts. The meshes are not made coarser; above that the saved picture is shown, if there is
 one. If all edge lines together have more than `maxTriangles` points, the model is drawn without them. Files made to
-be slow are stopped too: a tag may have 1,000 attributes, and a file ten elements, comments or pieces of text for every
-triangle of the limit, at most 20 million. Only XML in UTF-8 and UTF-16 is read, the encodings 3MF allows.
+be slow are stopped too: a tag may have 1,000 attributes, a model part 1,000 declarations of namespaces, and a file ten
+elements, comments or pieces of text for every triangle of the limit, at most 20 million. Only XML in UTF-8 and UTF-16 is read, the encodings 3MF allows.
 
 Of STEP files only the colors of parts and bodies are read, not those of single faces.
 
