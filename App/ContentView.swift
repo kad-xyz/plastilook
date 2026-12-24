@@ -3,10 +3,11 @@ import StepCore
 import SwiftUI
 
 struct ContentView: View {
-    let strings: UIStrings = .english
-
     @Environment(\.openURL) private var openURL
     @State private var showInDock = DockSetting.isOn()
+    @State private var language = LanguageSetting.current()
+
+    private var strings: UIStrings { .forLanguage(language) }
 
     /// General → Login Items & Extensions. The pane itself is titled "Login Items".
     private static let settingsURL = URL(
@@ -52,6 +53,21 @@ struct ContentView: View {
                 AppDelegate.applyDockSetting()
             }
 
+            Picker(selection: $language) {
+                ForEach(UILanguage.allCases, id: \.self) { language in
+                    Text(verbatim: language.nativeName).tag(language)
+                }
+            } label: {
+                Text(verbatim: "English / Русский")
+            }
+            .pickerStyle(.segmented)
+            .labelsHidden()
+            .fixedSize()
+            .padding(.top, 16)
+            .onChange(of: language) { _, new in
+                LanguageSetting.set(new)
+            }
+
             Spacer(minLength: 8)
 
             Text(verbatim: "\(strings.versionLabel) \(version)")
@@ -60,6 +76,16 @@ struct ContentView: View {
         }
         .padding(.horizontal, 40)
         .padding(.vertical, 20)
-        .frame(width: 460, height: 340)
+        .frame(width: 460, height: 400)
+    }
+}
+
+extension UILanguage {
+    /// Every language is listed under its own name, so these are not in `UIStrings`.
+    fileprivate var nativeName: String {
+        switch self {
+        case .en: "English"
+        case .ru: "Русский"
+        }
     }
 }

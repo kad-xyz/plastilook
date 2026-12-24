@@ -22,6 +22,29 @@ public struct UIStrings: Sendable {
         showInDock: "Show in Dock and menu bar",
         versionLabel: "Version"
     )
+
+    public static let russian = UIStrings(
+        notStep: "Это не STEP-файл",
+        damaged: "Файл повреждён или не дочитывается",
+        empty: "В файле нет геометрии",
+        tooLarge: "Файл слишком большой для предпросмотра",
+        loading: "Загрузка модели…",
+        unit: "мм",
+        partsLabel: "Деталей",
+        trianglesLabel: "Треугольников",
+        groupingSeparator: "\u{00A0}",
+        appHint: "Чтобы STEP-файлы открывались по пробелу, включите оба расширения StepLook: Системные настройки → Основные → Объекты входа и расширения → Quick Look.",
+        openSettings: "Открыть настройки",
+        showInDock: "Показывать в Dock и строке меню",
+        versionLabel: "Версия"
+    )
+
+    public static func forLanguage(_ language: UILanguage) -> UIStrings {
+        switch language {
+        case .en: .english
+        case .ru: .russian
+        }
+    }
 }
 
 extension StepError {

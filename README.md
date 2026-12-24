@@ -43,6 +43,14 @@ no menu bar; turn on **Show in Dock and menu bar** in the window to get both. Cl
 After the switch is turned off, the Dock may keep the icon among recent apps for a while, without the dot that
 marks a running app.
 
+## Language
+
+StepLook speaks English and Russian. It starts in English whatever the system language is; the
+**English / Русский** switch in the app window changes the window at once and the preview from the next file on.
+
+The choice is stored in an app group shared by the app and the preview extension. The group is named after your
+team ID, which the build takes from `Local.xcconfig`.
+
 ## Check that it works
 
 Preview:

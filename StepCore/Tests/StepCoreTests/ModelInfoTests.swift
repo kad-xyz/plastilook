@@ -47,6 +47,20 @@ final class ModelInfoTests: XCTestCase {
         XCTAssertEqual(UIStrings.english.showInDock, "Show in Dock and menu bar")
     }
 
+    func testRussianStrings() {
+        let m = model(min: .init(0, 0, 0), max: .init(120, 80.04, 35.5), parts: 12, triangles: 48210)
+        XCTAssertEqual(ModelInfo.dimensions(m, .russian), "120 × 80 × 35.5 мм")
+        XCTAssertEqual(ModelInfo.parts(m, .russian), "Деталей: 12")
+        XCTAssertEqual(ModelInfo.triangles(m, .russian), "Треугольников: 48\u{00A0}210")
+        XCTAssertEqual(StepError.damaged.message(.russian), "Файл повреждён или не дочитывается")
+        XCTAssertEqual(UIStrings.russian.showInDock, "Показывать в Dock и строке меню")
+    }
+
+    func testStringsForLanguage() {
+        XCTAssertEqual(UIStrings.forLanguage(.en).unit, "mm")
+        XCTAssertEqual(UIStrings.forLanguage(.ru).unit, "мм")
+    }
+
     /// One dummy part holds all the triangles; `parts` only sets the stored count.
     private func model(
         min: SIMD3<Double> = .zero,

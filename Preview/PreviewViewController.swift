@@ -4,7 +4,8 @@ import SceneKit
 import StepCore
 
 final class PreviewViewController: NSViewController, QLPreviewingController {
-    private let strings: UIStrings = .english
+    /// In the language chosen in the app, read again for every file.
+    private var strings: UIStrings = .english
     private let loader = PreviewLoader()
 
     /// The file being loaded; nil once its model or an error is shown.
@@ -38,6 +39,7 @@ final class PreviewViewController: NSViewController, QLPreviewingController {
 
     /// Answers at once, so that Quick Look shows our own indicator while the file is read.
     func preparePreviewOfFile(at url: URL, completionHandler handler: @escaping (Error?) -> Void) {
+        strings = .forLanguage(LanguageSetting.current())
         startLoading(url)
         handler(nil)
     }
