@@ -1,10 +1,11 @@
 import Foundation
+import os
 import simd
 
 public enum StepLoader {
     /// Held while a file is read. The kernel reads one file at a time anyway, but its own lock
     /// cannot be left before the file has been parsed. Fair, because Quick Look asks for the shown
-    /// file first and then for its neighbors, which may be much larger.
+    /// file first and then for its neighbors.
     static let reading = FairLock()
 
     /// Blocks until the model is ready; do not call on the main thread.
@@ -17,8 +18,8 @@ public enum StepLoader {
         isCancelled: @Sendable () -> Bool = { false }
     ) throws -> Model {
         if isCancelled() { throw StepError.cancelled }
-        try check(url, maxBytes: options.maxFileBytes)
-        let document = try open(url, isCancelled: isCancelled)
+        let size = try check(url, maxBytes: options.maxFileBytes)
+        let document = try open(url, size: size, isCancelled: isCancelled)
 
         // The kernel refuses deflections below 1e-7.
         var deflection = max(document.diagonal * options.relativeDeflection, 1e-6)
@@ -51,16 +52,34 @@ public enum StepLoader {
             isApproximate: isApproximate)
     }
 
-    /// Waits for the other loads to finish reading, then reads the file.
-    private static func open(_ url: URL, isCancelled: @Sendable () -> Bool) throws -> any StepDocument {
-        guard reading.lock(unless: isCancelled) else { throw StepError.cancelled }
-        defer { reading.unlock() }
-        if isCancelled() { throw StepError.cancelled }
-        return try OCCTBackend().open(url, isCancelled: isCancelled)
+    /// Waits for its turn, then reads the file. Starts again if it had to give way to a smaller one:
+    /// Quick Look may show another file without cancelling this one, and Finder always does so.
+    private static func open(
+        _ url: URL, size: UInt64, isCancelled: @Sendable () -> Bool
+    ) throws -> any StepDocument {
+        enum Stop { case cancelled, gaveWay }
+        while true {
+            guard reading.lock(size: size, unless: isCancelled) else { throw StepError.cancelled }
+            defer { reading.unlock() }
+            if isCancelled() { throw StepError.cancelled }
+            let stop = OSAllocatedUnfairLock<Stop?>(initialState: nil)
+            do {
+                return try OCCTBackend().open(url, isCancelled: {
+                    if stop.withLock({ $0 != nil }) { return true }
+                    guard let reason: Stop = isCancelled() ? .cancelled : reading.shouldGiveWay ? .gaveWay : nil
+                    else { return false }
+                    stop.withLock { $0 = $0 ?? reason }
+                    return true
+                })
+            } catch StepError.cancelled where stop.withLock({ $0 == .gaveWay }) {
+                continue
+            }
+        }
     }
 
     /// Rejects a file that is not worth giving to the kernel, which has one error for everything.
-    private static func check(_ url: URL, maxBytes: Int64) throws {
+    /// Returns the size of the file.
+    private static func check(_ url: URL, maxBytes: Int64) throws -> UInt64 {
         do {
             let file = try FileHandle(forReadingFrom: url)
             defer { try? file.close() }
@@ -77,6 +96,7 @@ public enum StepLoader {
             try file.seek(toOffset: size - min(size, 65536))
             let tail = try file.readToEnd() ?? Data()
             guard tail.range(of: Data("END-ISO-10303-21".utf8)) != nil else { throw StepError.damaged }
+            return size
         } catch let error as StepError {
             throw error
         } catch {

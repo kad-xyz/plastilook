@@ -33,6 +33,23 @@ final class FairLockTests: XCTestCase {
         XCTAssertTrue(lock.lock(unless: { false }))
         lock.unlock()
     }
+
+    func testGivesWayOnlyToMuchSmallerWork() {
+        XCTAssertFalse(givesWay(100, to: 100))
+        XCTAssertFalse(givesWay(100, to: 26))
+        XCTAssertTrue(givesWay(100, to: 25))
+        XCTAssertFalse(givesWay(25, to: 100))
+    }
+
+    private func givesWay(_ holder: UInt64, to waiter: UInt64) -> Bool {
+        let lock = FairLock()
+        lock.lock(size: holder)
+        XCTAssertFalse(lock.shouldGiveWay)
+        var result = false
+        lock.lock(size: waiter, unless: { result = lock.shouldGiveWay; return true })
+        lock.unlock()
+        return result
+    }
 }
 
 private final class Order: @unchecked Sendable {

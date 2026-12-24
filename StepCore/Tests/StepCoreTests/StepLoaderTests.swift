@@ -178,6 +178,38 @@ final class StepLoaderTests: XCTestCase {
         wait(for: [done], timeout: 5)
     }
 
+    /// Finder does not tell a preview that another file is shown now, so its load goes on.
+    func testLargeFileGivesWayToSmallOne() throws {
+        let small = fixture("surface"), large = fixture("bodies")   // 4 KB and 68 KB
+        let expected = try StepLoader.load(large, options: .preview)
+        let polls = Counter()
+        let queued = DispatchSemaphore(value: 0), loaded = DispatchSemaphore(value: 0)
+        let model = try StepLoader.load(large, options: .preview, isCancelled: {
+            switch polls.next() {
+            case 5:   // the first polls come before the reading
+                Thread.detachNewThread {
+                    let count = Counter()
+                    let model = try? StepLoader.load(small, options: .preview, isCancelled: {
+                        // The second poll is made by a load that already waits for its turn.
+                        if count.next() == 2 { queued.signal() }
+                        return false
+                    })
+                    XCTAssertNotNil(model)
+                    loaded.signal()
+                }
+                queued.wait()
+            case 6:
+                // Possible only if the large file is not being read any more.
+                XCTAssertEqual(loaded.wait(timeout: .now() + 2), .success)
+            default:
+                break
+            }
+            return false
+        })
+        XCTAssertEqual(model.partCount, expected.partCount)
+        XCTAssertEqual(model.triangleCount, expected.triangleCount)
+    }
+
     func testCyrillicPathLoads() throws {
         let dst = try edited("box", as: "Деталь v2.stp") { $0 }
         XCTAssertEqual(try StepLoader.load(dst, options: .preview).partCount, 1)
