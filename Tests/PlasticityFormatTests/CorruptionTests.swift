@@ -169,6 +169,33 @@ final class CorruptionTests: XCTestCase {
         }
     }
 
+    /// Read as `uint32`, the 16-bit data gives indices far out of range, or a length that does not fit.
+    func testWideTypeDeclaredOnNarrowIndices() throws {
+        let cases = [
+            (mesh: 0, bad: "a", good: "b", reason: "index 458758 is out of range for 8 vertices"),
+            (mesh: 1, bad: "b", good: "a", reason: "the length of indices is not a whole number of triangles")
+        ]
+        for (mesh, bad, good, reason) in cases {
+            var writer = Fixtures.twoParts()
+            writer.replace("bufferViews", .index(writer.bufferView(mesh: mesh, .indices)), "type", with: "uint32")
+            let document = try PlasticityFile.read(writer.build().data)
+            XCTAssertEqual(document.instances.map(\.name), [good])
+            XCTAssertEqual(document.skipped, [PlasticitySkipped(name: bad, reason: reason)])
+        }
+    }
+
+    /// A triangle takes 12 bytes, so 20 are not a whole number of triangles.
+    func testWideIndicesWithPartOfATriangle() throws {
+        var writer = Fixtures.twoParts()
+        writer.meshes[0].hasWideIndices = true
+        writer.replace("bufferViews", .index(writer.bufferView(mesh: 0, .indices)), "byteLength", with: 20)
+        let document = try PlasticityFile.read(writer.build().data)
+        XCTAssertEqual(document.instances.map(\.name), ["b"])
+        XCTAssertEqual(document.skipped, [
+            PlasticitySkipped(name: "a", reason: "the length of indices is not a whole number of triangles")
+        ])
+    }
+
     func testNonFiniteNormalsBecomeZero() throws {
         var writer = Fixtures.cube()
         writer.meshes[0].normals[1].y = .nan

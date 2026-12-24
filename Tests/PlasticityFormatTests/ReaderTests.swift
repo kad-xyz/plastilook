@@ -311,6 +311,7 @@ final class ReaderTests: XCTestCase {
             let document = try PlasticityFile.read(Self.onePart(mesh).build().data)
             XCTAssertEqual(document.skipped, [], "\(vertexCount) vertices, wide: \(isWide)")
             XCTAssertEqual(document.meshes.first?.indices, mesh.indices, "\(vertexCount) vertices, wide: \(isWide)")
+            XCTAssertEqual(document.meshes.first?.positions, mesh.positions, "\(vertexCount) vertices, wide: \(isWide)")
         }
     }
 
@@ -322,7 +323,7 @@ final class ReaderTests: XCTestCase {
             mesh.hasWideIndices = isWide
             let document = try PlasticityFile.read(Self.onePart(mesh).build().data)
             XCTAssertEqual(document.skipped, [], "\(vertexCount) vertices")
-            XCTAssertEqual(document.meshes.first?.positions.count, vertexCount)
+            XCTAssertEqual(document.meshes.first?.positions, mesh.positions, "\(vertexCount) vertices")
             XCTAssertEqual(document.meshes.first?.indices, mesh.indices, "\(vertexCount) vertices")
         }
     }
