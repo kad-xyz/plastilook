@@ -240,8 +240,9 @@ final class ZipArchiveTests: XCTestCase {
 
     func testReadsZip64() throws {
         let zeros = Data(count: 3_000_000)
-        for comment in [Data(), Data("comment".utf8)] {
-            var archive = try ZipArchive(data: twoEntries(ZipWriter(comment: comment, isZip64: true)))
+        for (comment, isEndAllMarked) in [("", false), ("comment", false), ("", true), ("comment", true)] {
+            let writer = ZipWriter(comment: Data(comment.utf8), isZip64: true, isEndAllMarked: isEndAllMarked)
+            var archive = try ZipArchive(data: twoEntries(writer))
             XCTAssertEqual(archive.entryNames, ["a", "b"])
             XCTAssertEqual(try archive.read("a"), text)
             XCTAssertEqual(try archive.read("b"), text)
@@ -293,14 +294,14 @@ final class ZipArchiveTests: XCTestCase {
             var writer = ZipWriter(isZip64: true)
             writer.directoryOffset64 = value
             assertCorrupt(try ZipArchive(data: twoEntries(writer)))
-            writer = ZipWriter(isZip64: true)
+            writer = ZipWriter(isZip64: true, isEndAllMarked: true)
             writer.directorySize64 = value
             assertCorrupt(try ZipArchive(data: twoEntries(writer)))
         }
         // Marks without a locator.
         assertCorrupt(try ZipArchive(data: whole.dropLast(42) + whole.suffix(22)))
         for (count, isLimit) in [(1, false), (3, false), (10_001, true), (UInt64(Int.max), true)] as [(UInt64, Bool)] {
-            var writer = ZipWriter(isZip64: true)
+            var writer = ZipWriter(isZip64: true, isEndAllMarked: true)
             writer.entryCount64 = count
             if isLimit {
                 assertLimitExceeded(try ZipArchive(data: twoEntries(writer)))
@@ -308,7 +309,7 @@ final class ZipArchiveTests: XCTestCase {
                 assertCorrupt(try ZipArchive(data: twoEntries(writer)))
             }
         }
-        var writer = ZipWriter(isZip64: true)
+        var writer = ZipWriter(isZip64: true, isEndAllMarked: true)
         writer.entryCount64 = .max
         assertCorrupt(try ZipArchive(data: twoEntries(writer)))
         writer = ZipWriter(isZip64: true)

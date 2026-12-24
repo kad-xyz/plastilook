@@ -40,10 +40,14 @@ struct ZipWriter {
     /// The number of entries in the end record, instead of the real one.
     var entryCount: UInt16?
     var comment = Data()
-    /// The way lib3mf writes every file: marks instead of all the classic sizes and offsets, and
-    /// the values in the records of Zip64.
+    /// The way lib3mf writes every file: marks instead of the sizes and offsets of all entries and
+    /// of the offset of the directory, and the values in the records of Zip64. The number of
+    /// entries and the size of the directory are in the classic end record too.
     var isZip64 = false
-    /// What the records of Zip64 say instead of the truth.
+    /// Only for `isZip64`: marks for the number of entries and the size of the directory as well.
+    var isEndAllMarked = false
+    /// What the records of Zip64 say instead of the truth. The first two are only looked at with
+    /// `isEndAllMarked`.
     var entryCount64: UInt64?
     var directorySize64: UInt64?
     var directoryOffset64: UInt64?
@@ -59,10 +63,11 @@ struct ZipWriter {
 
     private var entries: [Entry] = []
 
-    init(entryCount: UInt16? = nil, comment: Data = Data(), isZip64: Bool = false) {
+    init(entryCount: UInt16? = nil, comment: Data = Data(), isZip64: Bool = false, isEndAllMarked: Bool = false) {
         self.entryCount = entryCount
         self.comment = comment
         self.isZip64 = isZip64
+        self.isEndAllMarked = isEndAllMarked
     }
 
     /// Returns a writer with one more entry.
@@ -125,7 +130,7 @@ struct ZipWriter {
         }
 
         let directoryOffset = isZip64 ? .max : UInt32(archive.count)
-        let count = entryCount ?? (isZip64 ? .max : UInt16(entries.count))
+        let count = entryCount ?? (isEndAllMarked ? .max : UInt16(entries.count))
         let zip64End = isZip64 ? zip64End(directoryOffset: archive.count, directorySize: directory.count) : Data()
         archive.append(directory)
         archive.append(zip64End)
@@ -133,7 +138,7 @@ struct ZipWriter {
         archive.append(littleEndian: UInt32(0))  // disks
         archive.append(littleEndian: count)
         archive.append(littleEndian: count)
-        archive.append(littleEndian: isZip64 ? .max : UInt32(directory.count))
+        archive.append(littleEndian: isEndAllMarked ? .max : UInt32(directory.count))
         archive.append(littleEndian: directoryOffset)
         archive.append(littleEndian: UInt16(comment.count))
         archive.append(comment)
