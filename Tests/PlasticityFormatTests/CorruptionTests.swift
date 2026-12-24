@@ -326,6 +326,109 @@ final class CorruptionTests: XCTestCase {
         XCTAssertEqual(try PlasticityFile.read(data, limits: exact).instances.count, 2)
     }
 
+    func testVertexBudgetFollowsTriangleLimit() throws {
+        let limits = PlasticityLimits(maxTotalTriangles: 1)
+        var writer = PlasticityWriter(meshes: [.triangle], nodes: [
+            .init(kind: .group([1])),
+            .init(kind: .part(mesh: 0))
+        ])
+        XCTAssertEqual(try PlasticityFile.read(writer.build().data, limits: limits).instances.count, 1)
+
+        // A fourth vertex that no triangle uses.
+        writer.meshes[0].positions.append(SIMD3<Float>(1, 1, 0))
+        writer.meshes[0].normals.append(SIMD3<Float>(0, 0, 1))
+        assertRead(try writer.build().data, limits: limits, throws: .corrupt("too many vertices"))
+    }
+
+    func testEdgeVertexBudgetFollowsTriangleLimit() throws {
+        let limits = PlasticityLimits(maxTotalTriangles: 1)
+        var writer = PlasticityWriter(meshes: [.triangle], nodes: [
+            .init(kind: .group([1])),
+            .init(kind: .part(mesh: 0))
+        ])
+        writer.meshes[0].edgeVertices = [SIMD3<Float>](repeating: SIMD3<Float>(1, 0, 0), count: 6)
+        let document = try PlasticityFile.read(writer.build().data, limits: limits)
+        XCTAssertEqual(document.meshes.first?.edgeVertices.count, 6)
+
+        writer.meshes[0].edgeVertices.append(SIMD3<Float>(0, 1, 0))
+        assertRead(try writer.build().data, limits: limits, throws: .corrupt("too many edge vertices"))
+    }
+
+    /// The cube decodes to 784 bytes from a buffer of 570.
+    func testDecodedBytesLimitIsEnforced() throws {
+        let data = try Fixtures.cube().build().data
+        assertRead(data, limits: PlasticityLimits(maxDecodedBytesPerBufferByte: 1), throws: Self.tooManyBytes)
+        let limits = PlasticityLimits(maxDecodedBytesPerBufferByte: 2)
+        XCTAssertEqual(try PlasticityFile.read(data, limits: limits).instances.count, 1)
+    }
+
+    /// 600 KB of edge lines used by 10 000 primitives would decode to 8 GB.
+    func testManyEdgePrimitivesSharingOneViewAreRejected() throws {
+        var writer = Fixtures.cube()
+        writer.meshes[0].edgeVertices = [SIMD3<Float>](repeating: SIMD3<Float>(1, 0, 0), count: 50_000)
+        let lines: [String: Any] = [
+            "mode": 1,
+            "attributes": ["POSITION": writer.bufferView(mesh: 0, .edgeVertices)]
+        ]
+        writer.replace("meshes", 0, "primitives", with: [[String: Any]](repeating: lines, count: 10_000))
+        try assertRejectedQuickly(writer)
+    }
+
+    func testManyTrianglePrimitivesSharingViewsAreRejected() throws {
+        var writer = Fixtures.cube()
+        writer.replace("meshes", 0, "primitives", with: [[String: Any]](
+            repeating: Self.triangles(of: 0, in: writer), count: 10_000
+        ))
+        try assertRejectedQuickly(writer)
+    }
+
+    /// The budget is for the whole file, not for each mesh.
+    func testManyMeshesSharingViewsAreRejected() throws {
+        let count = 1000
+        var nodes = [Writer.Node(kind: .group(Array(1...count)))]
+        nodes += (0..<count).map { Writer.Node(kind: .part(mesh: $0)) }
+        var writer = PlasticityWriter(meshes: [.cube], nodes: nodes)
+        let mesh: [String: Any] = ["primitives": [Self.triangles(of: 0, in: writer)]]
+        writer.replace("meshes", with: [[String: Any]](repeating: mesh, count: count))
+        try assertRejectedQuickly(writer)
+    }
+
+    func testViewsSharedByTwoMeshesAreRead() throws {
+        var writer = Fixtures.twoParts()
+        writer.replace("meshes", 1, "primitives", with: [Self.triangles(of: 0, in: writer)])
+        let document = try PlasticityFile.read(writer.build().data)
+
+        XCTAssertEqual(document.skipped, [])
+        XCTAssertEqual(document.instances.map(\.meshIndex), [0, 1])
+        XCTAssertEqual(document.meshes.map(\.positions), [Writer.Mesh.cube.positions, Writer.Mesh.cube.positions])
+        XCTAssertEqual(document.meshes.map(\.indices), [Writer.Mesh.cube.indices, Writer.Mesh.cube.indices])
+    }
+
+    private static let tooManyBytes = PlasticityError.corrupt("too many decoded bytes for the size of the BIN chunk")
+
+    /// A triangle primitive that refers to the buffer views of `mesh`.
+    private static func triangles(of mesh: Int, in writer: PlasticityWriter) -> [String: Any] {
+        [
+            "mode": 4,
+            "indices": writer.bufferView(mesh: mesh, .indices),
+            "attributes": [
+                "POSITION": writer.bufferView(mesh: mesh, .positions),
+                "NORMAL": writer.bufferView(mesh: mesh, .normals)
+            ]
+        ]
+    }
+
+    private func assertRejectedQuickly(
+        _ writer: PlasticityWriter,
+        file: StaticString = #filePath,
+        line: UInt = #line
+    ) throws {
+        let data = try writer.build().data
+        let start = Date()
+        assertRead(data, throws: Self.tooManyBytes, file: file, line: line)
+        XCTAssertLessThan(Date().timeIntervalSince(start), 5, file: file, line: line)
+    }
+
     func testCancelled() throws {
         let data = try Fixtures.twoParts().build().data
         XCTAssertThrowsError(try PlasticityFile.read(data, isCancelled: { true })) { error in

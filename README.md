@@ -32,7 +32,8 @@ offered: wrong signature, unknown container version, truncated or unusable JSON,
 no scene root, a limit exceeded, or cancellation. If the file cannot be opened it
 throws the Foundation error. Everything else that is broken is listed in
 `skipped`, and the rest of the file is still returned. `PlasticityLimits` bounds
-the work one file may cause.
+the work and memory one file may cause; the memory for meshes is also bounded
+relative to the size of the binary buffer in the file.
 
 Files are memory mapped when that is safe. Do not truncate a file while it is
 being read.

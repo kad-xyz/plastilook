@@ -2,14 +2,21 @@ import Foundation
 
 /// Turns buffer views into vertex and index arrays.
 struct MeshReader {
+    /// Size of a vector in the file.
     private static let vectorSize = 3 * MemoryLayout<Float>.size
+    /// Sizes in memory: 16 bytes for a vector, 4 for an index.
+    private static let decodedVectorSize = MemoryLayout<SIMD3<Float>>.stride
+    private static let decodedIndexSize = MemoryLayout<UInt32>.stride
+    private static let decodedBytesUnit = "decoded bytes for the size of the BIN chunk"
 
     private let meshes: [Any]
     private let bufferViews: [Any]
     private let bin: Data
 
-    // Several meshes may refer to the same bytes, so the file size does not bound the
-    // result. A triangle needs at most 3 vertices and 3 edge segments.
+    // Any number of primitives may refer to the same bytes, so the file size alone does not
+    // bound the result; `remainingDecodedBytes` ties the two together. The other budgets are
+    // absolute: a triangle needs at most 3 vertices and 3 edge segments.
+    private var remainingDecodedBytes: Int
     private var remainingTriangles: Int
     private var remainingVertices: Int
     private var remainingEdgeVertices: Int
@@ -18,6 +25,7 @@ struct MeshReader {
         meshes = JSONValue.array(json["meshes"]) ?? []
         bufferViews = JSONValue.array(json["bufferViews"]) ?? []
         self.bin = bin
+        remainingDecodedBytes = Self.product(bin.count, limits.maxDecodedBytesPerBufferByte)
         remainingTriangles = limits.maxTotalTriangles
         remainingVertices = Self.product(limits.maxTotalTriangles, 3)
         remainingEdgeVertices = Self.product(limits.maxTotalTriangles, 6)
@@ -76,8 +84,12 @@ struct MeshReader {
             throw Unreadable(reason: "the mesh has too many vertices")
         }
 
-        try Self.spend(indexBytes.count / (3 * indexWidth), from: &remainingTriangles, unit: "triangles")
+        let indexCount = indexBytes.count / indexWidth
+        try Self.spend(indexCount / 3, from: &remainingTriangles, unit: "triangles")
         try Self.spend(vertexCount, from: &remainingVertices, unit: "vertices")
+        // Cannot overflow: the counts come from views that lie inside `bin`.
+        let decodedBytes = 2 * vertexCount * Self.decodedVectorSize + indexCount * Self.decodedIndexSize
+        try Self.spend(decodedBytes, from: &remainingDecodedBytes, unit: Self.decodedBytesUnit)
 
         mesh.indices += try indices(in: indexBytes, width: indexWidth, vertexCount: vertexCount, firstIndex: firstIndex)
         mesh.positions += try vectors(in: positionBytes, mustBeFinite: true)
@@ -89,6 +101,7 @@ struct MeshReader {
         let bytes = try view(attributes?["POSITION"], role: "POSITION")
         let count = try vectorCount(bytes, role: "POSITION")
         try Self.spend(count, from: &remainingEdgeVertices, unit: "edge vertices")
+        try Self.spend(count * Self.decodedVectorSize, from: &remainingDecodedBytes, unit: Self.decodedBytesUnit)
         mesh.edgeVertices += try vectors(in: bytes, mustBeFinite: true)
     }
 

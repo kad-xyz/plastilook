@@ -21,6 +21,10 @@ public struct PlasticityLimits: Sendable {
     public var maxInstances: Int
     /// Counts each mesh definition once, however many instances it has.
     public var maxTotalTriangles: Int
+    /// Bounds the memory for vertices and indices to this many times the size of the binary
+    /// buffer, because any number of primitives may refer to the same bytes. Decoding every
+    /// byte once takes at most 2 times its size, so the rest is room for shared buffer views.
+    public var maxDecodedBytesPerBufferByte: Int
 
     public static let `default` = PlasticityLimits()
 
@@ -29,13 +33,15 @@ public struct PlasticityLimits: Sendable {
         maxNodes: Int = 1_000_000,
         maxDepth: Int = 64,
         maxInstances: Int = 1_000_000,
-        maxTotalTriangles: Int = 20_000_000
+        maxTotalTriangles: Int = 20_000_000,
+        maxDecodedBytesPerBufferByte: Int = 4
     ) {
         self.maxFileBytes = maxFileBytes
         self.maxNodes = maxNodes
         self.maxDepth = maxDepth
         self.maxInstances = maxInstances
         self.maxTotalTriangles = maxTotalTriangles
+        self.maxDecodedBytesPerBufferByte = maxDecodedBytesPerBufferByte
     }
 }
 
