@@ -1,0 +1,9 @@
+build/
+.build/
+*.xcodeproj
+Local.xcconfig
+DerivedData/
+spike/
+vendor/
+.superpowers/
+.DS_Store
