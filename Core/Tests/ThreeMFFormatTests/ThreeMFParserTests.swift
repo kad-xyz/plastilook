@@ -189,16 +189,17 @@ final class ThreeMFParserTests: XCTestCase {
             root.resources = String(repeating: content, count: count)
             let data = Data(root.xml.utf8)
             var budget = ThreeMFBudget(limit: 1_000_000)
-            // Late enough to be past any check that is made before the parsing.
-            let whole = try countChecks { check in
-                _ = try ThreeMFModelParser.parse(data, budget: &budget, isCancelled: { check(); return false })
+            // Past the check that is made before the parsing, so that only the parser can stop.
+            let before = try countChecks { check in
+                try ThreeMFXMLCheck.run(data, isCancelled: { check(); return false })
             }
-            XCTAssertGreaterThan(whole, 13, content.prefix(20).description)
-            let start = Date()
+            var count = 0
             XCTAssertThrowsError(
-                try ThreeMFModelParser.parse(data, budget: &budget, isCancelled: { true })
+                try ThreeMFModelParser.parse(data, budget: &budget, isCancelled: { count += 1; return count > before })
             ) { XCTAssertEqual($0 as? ModelError, .cancelled) }
-            XCTAssertLessThan(Date().timeIntervalSince(start), 0.5)
+            XCTAssertEqual(count, before + 1, content.prefix(20).description)
+            // The work was counted all along, not only at the end.
+            XCTAssertGreaterThan(budget.events, 9_900_000, content.prefix(20).description)
         }
     }
 
@@ -279,10 +280,11 @@ final class ThreeMFParserTests: XCTestCase {
             }
         }
         XCTAssertTrue(try isRead("utf-8", .utf8))
+        XCTAssertTrue(try isRead("US-ASCII", .utf8))
         XCTAssertTrue(try isRead("UTF-8", .utf8, mark: [0xEF, 0xBB, 0xBF]))
         XCTAssertTrue(try isRead("UTF-16", .utf16LittleEndian, mark: [0xFF, 0xFE]))
         XCTAssertTrue(try isRead("UTF-16", .utf16BigEndian, mark: [0xFE, 0xFF]))
-        for name in ["ISO-8859-1", "UTF-7", "UTF-16", "US-ASCII", "EBCDIC-CP-US", "", "UTF-8' x='"] {
+        for name in ["ISO-8859-1", "UTF-7", "UTF-16", "EBCDIC-CP-US", "", "UTF-8' x='"] {
             XCTAssertFalse(try isRead(name, .utf8), name)
         }
         // The parser would go on in the declared encoding.
@@ -294,6 +296,63 @@ final class ThreeMFParserTests: XCTestCase {
         // The declaration may be missing.
         let bare = try XCTUnwrap(xml.components(separatedBy: "?>\n").last)
         XCTAssertEqual(try parse(bare).objects.count, 1)
+    }
+
+    /// The parser of the system recognizes these by their first bytes, whatever is declared.
+    func testOtherEncodingsAreRefusedQuickly() throws {
+        let tag = "<a" + (0..<200_000).map { " a\($0)=''" }.joined() + "/>"
+        let ibm037 = String.Encoding(rawValue: CFStringConvertEncodingToNSStringEncoding(
+            CFStringEncoding(CFStringEncodings.EBCDIC_CP037.rawValue)))
+        // In UTF-32 this character has the byte of a quote in it.
+        let phantom = "<a>\u{2200}</a>"
+        for (text, encoding) in [
+            (tag, ibm037), ("<?xml version='1.0' encoding='IBM037'?>" + tag, ibm037),
+            (phantom, .utf32BigEndian), (phantom, .utf32LittleEndian), ("<?xml version='1.0'?>" + phantom, .utf32BigEndian),
+            ("<?xml version='1.0'?>" + phantom, .utf32LittleEndian),
+            // Without a mark and a declaration the parser does not take these for UTF-16.
+            ("<a/>", .utf16LittleEndian), ("<a/>", .utf16BigEndian),
+        ] {
+            let data = try XCTUnwrap(text.data(using: encoding))
+            let start = Date()
+            XCTAssertThrowsError(
+                try ThreeMFXMLCheck.run(data, isCancelled: { false }), "\(text.prefix(12)) \(encoding)"
+            ) { XCTAssertEqual($0 as? ModelError, .damaged) }
+            XCTAssertLessThan(Date().timeIntervalSince(start), 1)
+        }
+        for start in ["\u{FEFF}", "\u{FEFF}\n", " ", "\r\n\t"] {
+            XCTAssertNoThrow(try ThreeMFXMLCheck.run(Data((start + "<a/>").utf8), isCancelled: { false }))
+        }
+        XCTAssertThrowsError(try ThreeMFXMLCheck.run(Data("a<a/>".utf8), isCancelled: { false }))
+    }
+
+    func testDeclaredASCII() throws {
+        var root = Writer(.cube()).root
+        root.application = "CAD"
+        let ascii = root.xml.replacingOccurrences(of: "UTF-8", with: "US-ASCII")
+        XCTAssertEqual(try parse(ascii).application, "CAD")
+        // Nothing else is read into it.
+        XCTAssertThrowsError(try parse(ascii.replacingOccurrences(of: "CAD", with: "CAD \u{E9}"))) {
+            XCTAssertEqual($0 as? ModelError, .damaged)
+        }
+    }
+
+    /// Only "<?xml" and a space begin a declaration.
+    func testInstructionInPlaceOfTheDeclaration() throws {
+        let xml = Writer(.cube()).root.xml
+        let bare = try XCTUnwrap(xml.components(separatedBy: "?>\n").last)
+        XCTAssertEqual(try parse("<?xml-stylesheet href='a.xsl'?>\n" + bare).objects.count, 1)
+    }
+
+    /// The parser searches all the declarations in force for every element.
+    func testThousandsOfNamespacesAreRefused() throws {
+        func document(_ count: Int) -> Data {
+            Data(((0..<count).map { "<a xmlns:p\($0) = 'u' x='xmlns' xmlnt=''>" }.joined()
+                + String(repeating: "</a>", count: count)).utf8)
+        }
+        XCTAssertNoThrow(try ThreeMFXMLCheck.run(document(1000), isCancelled: { false }))
+        XCTAssertThrowsError(try ThreeMFXMLCheck.run(document(1001), isCancelled: { false })) {
+            XCTAssertEqual($0 as? ModelError, .damaged)
+        }
     }
 
     /// Seen as bytes, the comment ends inside of its first character and a tag begins.

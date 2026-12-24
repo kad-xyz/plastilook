@@ -6,12 +6,16 @@ import ModelCore
 ///
 /// - It compares every attribute of a tag with all the others before it reports the tag, which
 ///   takes minutes for a million of them.
+/// - It searches all the namespaces in force for every tag.
 /// - It does not report every DOCTYPE, see `ThreeMFXMLReader`.
 ///
-/// Both 3MF and this check know only UTF-8 and UTF-16. In another encoding the bytes could mean
-/// something else to the parser.
+/// Both 3MF and this check know only UTF-8 and UTF-16. The parser also recognizes UTF-32, EBCDIC
+/// and others, by the first four bytes, and the bytes would mean something else to it. So only
+/// beginnings are let through that it takes for the same encoding as this check.
 enum ThreeMFXMLCheck {
     static let maxAttributes = 1000
+    /// In the whole document. Real ones have about ten.
+    static let maxNamespaces = 1000
     /// In characters. Real ones have about 40.
     private static let maxDeclarationLength = 1000
     /// How many characters are looked at between two checks for cancellation.
@@ -23,13 +27,19 @@ enum ThreeMFXMLCheck {
             switch (bytes.first, bytes.dropFirst().first) {
             case (0xFF, 0xFE): try checkUTF16(bytes, from: 2, isBigEndian: false, isCancelled: isCancelled)
             case (0xFE, 0xFF): try checkUTF16(bytes, from: 2, isBigEndian: true, isCancelled: isCancelled)
-            // Without a byte order mark: a zero next to the first "<".
-            case (0x3C, 0): try checkUTF16(bytes, from: 0, isBigEndian: false, isCancelled: isCancelled)
-            case (0, 0x3C): try checkUTF16(bytes, from: 0, isBigEndian: true, isCancelled: isCancelled)
+            // Without a byte order mark only "<?" is taken for UTF-16.
+            case (0x3C, 0) where bytes.starts(with: [0x3C, 0, 0x3F, 0]):
+                try checkUTF16(bytes, from: 0, isBigEndian: false, isCancelled: isCancelled)
+            case (0, 0x3C) where bytes.starts(with: [0, 0x3C, 0, 0x3F]):
+                try checkUTF16(bytes, from: 0, isBigEndian: true, isCancelled: isCancelled)
             default:
                 let mark = bytes.starts(with: [0xEF, 0xBB, 0xBF]) ? 3 : 0
                 let units = UTF8Units(bytes: UnsafeRawBufferPointer(rebasing: bytes[mark...]))
-                try checkEncoding(units, allowed: ["utf-8", "utf8"])
+                // A zero after it would be some wider encoding.
+                guard units.count >= 2, units[0] == Unit.less || Unit.isSpace(units[0]), units[1] != 0 else {
+                    throw ModelError.damaged
+                }
+                try checkEncoding(units, allowed: ["utf-8", "utf8", "us-ascii"])
                 try scan(units, isCancelled: isCancelled)
             }
         }
@@ -46,7 +56,8 @@ enum ThreeMFXMLCheck {
 
     /// The XML declaration may be missing, and it need not name the encoding.
     private static func checkEncoding<Units: XMLUnits>(_ units: Units, allowed: [String]) throws {
-        guard units.has("<?xml", at: 0) else { return }
+        // Other instructions may begin with the same letters.
+        guard units.has("<?xml", at: 0), units.count > 5, Unit.isSpace(units[5]) else { return }
         var text = ""
         for i in 0..<min(units.count, maxDeclarationLength) {
             guard let character = UnicodeScalar(units[i]), character.isASCII else { throw ModelError.damaged }
@@ -73,6 +84,7 @@ enum ThreeMFXMLCheck {
         var contentStart = 0
         var quote: UInt16 = 0
         var attributes = 0
+        var namespaces = 0
         var i = 0
         while i < units.count {
             if isCancelled() { throw ModelError.cancelled }
@@ -110,6 +122,9 @@ enum ThreeMFXMLCheck {
                         state = .text
                     case Unit.less:
                         throw ModelError.damaged
+                    case Unit.x where Unit.isSpace(units[i - 1]) && units.has("xmlns", at: i):
+                        namespaces += 1
+                        if namespaces > maxNamespaces { throw ModelError.damaged }
                     default:
                         break
                     }
@@ -138,6 +153,11 @@ enum ThreeMFXMLCheck {
         static let equals = UInt16(UInt8(ascii: "="))
         static let quote = UInt16(UInt8(ascii: "\""))
         static let apostrophe = UInt16(UInt8(ascii: "'"))
+        static let x = UInt16(UInt8(ascii: "x"))
+
+        static func isSpace(_ unit: UInt16) -> Bool {
+            unit == 0x20 || unit == 0x09 || unit == 0x0A || unit == 0x0D
+        }
     }
 }
 
