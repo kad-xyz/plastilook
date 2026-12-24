@@ -76,7 +76,7 @@ struct ContentView: View {
         }
         .padding(.horizontal, 40)
         .padding(.vertical, 20)
-        .frame(width: 460, height: 400)
+        .frame(width: 460, height: 372)
     }
 }
 
