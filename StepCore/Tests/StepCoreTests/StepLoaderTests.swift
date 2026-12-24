@@ -109,7 +109,7 @@ final class StepLoaderTests: XCTestCase {
     }
 
     func testUnreadableContentIsDamaged() throws {
-        let url = try edited("box", as: "garbage.step") { _ in "ISO-10303-21;\ngarbage\nEND-ISO-10303-21;\n" }
+        let url = try garbage()
         XCTAssertThrowsError(try StepLoader.load(url, options: .preview)) { XCTAssertEqual($0 as? StepError, .damaged) }
     }
 
@@ -150,6 +150,34 @@ final class StepLoaderTests: XCTestCase {
         }
     }
 
+    /// The kernel would report this content as damaged, so `.cancelled` means it was not asked.
+    func testCancelledLoadIsNotParsed() throws {
+        let url = try garbage()
+        // Polled at the start, while waiting for the turn and when the turn comes.
+        for stop in 1...3 {
+            let n = Counter()
+            XCTAssertThrowsError(try StepLoader.load(url, options: .preview, isCancelled: { n.next() >= stop }), "poll \(stop)") { XCTAssertEqual($0 as? StepError, .cancelled) }
+        }
+    }
+
+    func testQueuedLoadIsCancelledWithoutWaiting() throws {
+        let url = try garbage()
+        StepLoader.reading.lock()   // another load is reading its file
+        defer { StepLoader.reading.unlock() }
+        let done = expectation(description: "load returned")
+        DispatchQueue.global().async {
+            let n = Counter()
+            do {
+                _ = try StepLoader.load(url, options: .preview, isCancelled: { n.next() > 4 })
+                XCTFail("not cancelled")
+            } catch {
+                XCTAssertEqual(error as? StepError, .cancelled)
+            }
+            done.fulfill()
+        }
+        wait(for: [done], timeout: 5)
+    }
+
     func testCyrillicPathLoads() throws {
         let dst = try edited("box", as: "Деталь v2.stp") { $0 }
         XCTAssertEqual(try StepLoader.load(dst, options: .preview).partCount, 1)
@@ -169,6 +197,11 @@ final class StepLoaderTests: XCTestCase {
         let url = dir.appendingPathComponent(file)
         try change(String(contentsOf: fixture(name), encoding: .utf8)).write(to: url, atomically: true, encoding: .utf8)
         return url
+    }
+
+    /// Passes the checks made before the kernel is called.
+    private func garbage() throws -> URL {
+        try edited("box", as: "garbage.step") { _ in "ISO-10303-21;\ngarbage\nEND-ISO-10303-21;\n" }
     }
 
     private typealias Triple = (Double, Double, Double)

@@ -2,16 +2,22 @@ import Foundation
 import simd
 
 public enum StepLoader {
+    /// Held while a file is read. The kernel reads one file at a time anyway, but its own lock
+    /// cannot be left before the file has been parsed.
+    static let reading = NSLock()
+
     /// Blocks until the model is ready; do not call on the main thread.
-    /// `isCancelled` is polled while the file is read and between parts, possibly from
-    /// several threads; once it returns true, `StepError.cancelled` is thrown.
+    /// `isCancelled` is polled while waiting for other loads, while the file is read and between
+    /// parts, possibly from several threads; once it returns true, `StepError.cancelled` is thrown.
+    /// Only the parsing at the start of reading cannot be interrupted.
     public static func load(
         _ url: URL,
         options: MeshOptions,
         isCancelled: @Sendable () -> Bool = { false }
     ) throws -> Model {
+        if isCancelled() { throw StepError.cancelled }
         try check(url, maxBytes: options.maxFileBytes)
-        let document = try OCCTBackend().open(url, isCancelled: isCancelled)
+        let document = try open(url, isCancelled: isCancelled)
 
         // The kernel refuses deflections below 1e-7.
         var deflection = max(document.diagonal * options.relativeDeflection, 1e-6)
@@ -42,6 +48,16 @@ public enum StepLoader {
             boundsMax: SIMD3<Double>(high),
             partCount: document.partCount,
             isApproximate: isApproximate)
+    }
+
+    /// Waits for the other loads to finish reading, then reads the file.
+    private static func open(_ url: URL, isCancelled: @Sendable () -> Bool) throws -> any StepDocument {
+        repeat {
+            if isCancelled() { throw StepError.cancelled }
+        } while !reading.lock(before: Date(timeIntervalSinceNow: 0.05))
+        defer { reading.unlock() }
+        if isCancelled() { throw StepError.cancelled }
+        return try OCCTBackend().open(url, isCancelled: isCancelled)
     }
 
     /// Rejects a file that is not worth giving to the kernel, which has one error for everything.
