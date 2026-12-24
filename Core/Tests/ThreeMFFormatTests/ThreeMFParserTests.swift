@@ -38,9 +38,10 @@ final class ThreeMFParserTests: XCTestCase {
     }
 
     func testColors() {
-        XCTAssertEqual(ThreeMFModelParser.color("#FF0033"), [1, 0, 0.2, 1])
+        XCTAssertEqual(ThreeMFModelParser.color("#FF0033")?.rgba, [1, 0, 0.2, 1])
         // The alpha is not used.
-        XCTAssertEqual(ThreeMFModelParser.color("#ff003380"), [1, 0, 0.2, 1])
+        XCTAssertEqual(ThreeMFModelParser.color("#ff003380")?.rgba, [1, 0, 0.2, 1])
+        XCTAssertEqual(ThreeMFModelParser.color("#000000")?.rgba, [0, 0, 0, 1])
         for text in [nil, "", "#", "FF0033", "#FF003", "#FF00334", "#GG0033", "red"] {
             XCTAssertNil(ThreeMFModelParser.color(text), text ?? "nil")
         }
@@ -53,7 +54,8 @@ final class ThreeMFParserTests: XCTestCase {
         XCTAssertEqual(transform * SIMD4<Double>(0, 1, 0, 0), [4, 5, 6, 0])
         XCTAssertEqual(transform * SIMD4<Double>(0, 0, 0, 1), [10, 11, 12, 1])
         XCTAssertEqual(ThreeMFModelParser.transform(nil), matrix_identity_double4x4)
-        for text in ["", "1 0 0", "1 0 0 0 1 0 0 0 1 0 0 nan", "1 0 0 0 1 0 0 0 1 0 0 0 0"] {
+        XCTAssertEqual(ThreeMFModelParser.transform(" 1 2  3\t4 5 6 7 8 9 10 11 12  "), transform)
+        for text in ["", "1 0 0", "1 0 0 0 1 0 0 0 1 0 0 nan", "1 0 0 0 1 0 0 0 1 0 0 0 0", "1 0 0 0 1 0 0 0 1 0 0  "] {
             XCTAssertNil(ThreeMFModelParser.transform(text), text)
         }
     }
@@ -61,6 +63,8 @@ final class ThreeMFParserTests: XCTestCase {
     func testPaths() {
         XCTAssertEqual(ThreeMFPath.normalized("/3D/Objects/a.model"), "3D/Objects/a.model")
         XCTAssertEqual(ThreeMFPath.normalized("3D/a.model"), "3D/a.model")
+        XCTAssertNotNil(ThreeMFPath.normalized(String(repeating: "a", count: 1024)))
+        XCTAssertNil(ThreeMFPath.normalized(String(repeating: "a", count: 1025)))
         for path in ["", "/", "//a", "../a", "/3D/../../a", "./a", "3D\\a"] {
             XCTAssertNil(ThreeMFPath.normalized(path), path)
         }
@@ -95,11 +99,11 @@ final class ThreeMFParserTests: XCTestCase {
             """
         let part = try parse(xml)
         XCTAssertEqual(try mesh(XCTUnwrap(part.objects[1])).vertices, [[0, 0, 0]])
-        XCTAssertNil(try XCTUnwrap(part.items.first).path)
+        XCTAssertEqual(part.items.map(\.path), [.same])
     }
 
     func testOtherDocumentsAreDamaged() {
-        for xml in ["", "text", "<model/>", "<html><body/></html>", "<model"] {
+        for xml in ["", " ", "<!-- no model -->", "text", "<model/>", "<html><body/></html>", "<model"] {
             XCTAssertThrowsError(try parse(xml), xml) { XCTAssertEqual($0 as? ModelError, .damaged, xml) }
         }
     }
@@ -114,12 +118,97 @@ final class ThreeMFParserTests: XCTestCase {
 
     func testBudgetIsSharedByParts() throws {
         let xml = Writer(.cube()).root.xml
-        var budget = ThreeMFBudget(maxTriangles: 24)
+        var budget = ThreeMFBudget(limit: 24)
         for _ in 0..<2 { _ = try ThreeMFModelParser.parse(Data(xml.utf8), budget: &budget, isCancelled: { false }) }
         XCTAssertEqual(budget.triangles, 0)
         XCTAssertThrowsError(
             try ThreeMFModelParser.parse(Data(xml.utf8), budget: &budget, isCancelled: { false })
         ) { XCTAssertEqual($0 as? ModelError, .tooLarge) }
+    }
+
+    func testReferencesKeepThePathReadyForLookup() throws {
+        var root = Writer(.cube()).root
+        root.items = [.init(1), .init(1, path: "/3D/Objects/A.model"), .init(1, path: "../a")]
+        XCTAssertEqual(try parse(root.xml).items.map(\.path), [.same, .part("3d/objects/a.model"), .unreadable])
+    }
+
+    /// A letter with any number of combining marks is one `Character`.
+    func testTextsAreLimitedInBytes() throws {
+        let marks = "e" + String(repeating: "\u{301}", count: 2_000_000)
+        var root = Writer(.cube()).root
+        root.application = marks
+        root.objects[0].name = marks
+        let start = Date()
+        let part = try parse(root.xml)
+        XCTAssertLessThan(Date().timeIntervalSince(start), 5)
+        for text in [part.application, part.objects[1]?.name] {
+            let text = try XCTUnwrap(text)
+            XCTAssertTrue(text.hasPrefix("e\u{301}") || text.unicodeScalars.starts(with: ["e", "\u{301}"]))
+            XCTAssertLessThanOrEqual(text.utf8.count, 320)
+            XCTAssertGreaterThan(text.utf8.count, 300)
+        }
+    }
+
+    /// Every entity is reported on its own.
+    func testLongTextIsCancelled() {
+        var root = ThreeMFWriter.ModelPart()
+        root.application = String(repeating: "&amp;", count: 200_000)
+        var budget = ThreeMFBudget(limit: 1000)
+        XCTAssertThrowsError(
+            try ThreeMFModelParser.parse(Data(root.xml.utf8), budget: &budget, isCancelled: { true })
+        ) { XCTAssertEqual($0 as? ModelError, .cancelled) }
+    }
+
+    func testNumberOfElementsIsLimited() throws {
+        // The model, its two sections, and an unknown element many times.
+        var root = ThreeMFWriter.ModelPart()
+        root.resources = String(repeating: "<x/>", count: 7)
+        var budget = ThreeMFBudget(limit: 1000)
+        budget.xmlElements = 21
+        for left in [11, 1] {
+            _ = try ThreeMFModelParser.parse(Data(root.xml.utf8), budget: &budget, isCancelled: { false })
+            XCTAssertEqual(budget.xmlElements, left)
+        }
+        XCTAssertThrowsError(
+            try ThreeMFModelParser.parse(Data(root.xml.utf8), budget: &budget, isCancelled: { false })
+        ) { XCTAssertEqual($0 as? ModelError, .tooLarge) }
+    }
+
+    /// Too many colors are no reason to refuse the model.
+    func testColorsAboveTheLimitAreIgnored() throws {
+        var root = Writer(.cube()).root
+        root.resources = """
+            <m:colorgroup id="5"><m:color color="#FF0000"/><m:color color="#00FF00"/></m:colorgroup>
+            <basematerials id="6"><base name="a" displaycolor="#0000FF"/></basematerials>
+            """
+        var budget = ThreeMFBudget(limit: 1000)
+        XCTAssertEqual(budget.colors, 200_000)
+        budget.colors = 1
+        let part = try ThreeMFModelParser.parse(Data(root.xml.utf8), budget: &budget, isCancelled: { false })
+        XCTAssertEqual(part.color(.init(group: 5, index: 0))?.rgba, [1, 0, 0, 1])
+        XCTAssertNil(part.color(.init(group: 5, index: 1)))
+        XCTAssertNil(part.color(.init(group: 6, index: 0)))
+        XCTAssertEqual(part.objects.count, 1)
+    }
+
+    /// 3MF forbids them, whatever is in them.
+    func testDocumentTypeIsRefused() throws {
+        let xml = Writer(.cube()).root.xml
+        for declaration in [
+            "<!DOCTYPE model>", "<!DOCTYPE model [<!ENTITY a SYSTEM \"file:///etc/hosts\">]>",
+            "<!-- > --><?x > ?><!DOCTYPE model SYSTEM \"file:///a.dtd\">",
+        ] {
+            let text = xml.replacingOccurrences(of: "<model", with: declaration + "\n<model")
+            XCTAssertThrowsError(try parse(text), declaration) { XCTAssertEqual($0 as? ModelError, .damaged) }
+            // The same in another encoding.
+            var budget = ThreeMFBudget(limit: 1000)
+            let wide = try XCTUnwrap(text.replacingOccurrences(of: "UTF-8", with: "UTF-16").data(using: .utf16))
+            XCTAssertThrowsError(
+                try ThreeMFModelParser.parse(wide, budget: &budget, isCancelled: { false }), declaration
+            ) { XCTAssertEqual($0 as? ModelError, .damaged) }
+        }
+        let harmless = xml.replacingOccurrences(of: "<model", with: "<!-- <!DOCTYPE model> -->\n<model")
+        XCTAssertEqual(try parse(harmless).objects.count, 1)
     }
 
     /// Entities that would expand to gigabytes.
@@ -142,7 +231,7 @@ final class ThreeMFParserTests: XCTestCase {
     // MARK: - Helpers
 
     private func parse(_ xml: String) throws -> ThreeMFModelPart {
-        var budget = ThreeMFBudget(maxTriangles: 1000)
+        var budget = ThreeMFBudget(limit: 1000)
         return try ThreeMFModelParser.parse(Data(xml.utf8), budget: &budget, isCancelled: { false })
     }
 

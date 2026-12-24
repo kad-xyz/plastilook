@@ -7,35 +7,47 @@ import simd
 struct ThreeMFBudget {
     var vertices: Int
     var triangles: Int
-    var colors: Int
+    /// The ones above are ignored.
+    var colors = 200_000
     /// Objects, components, items of the build and groups of colors.
     var elements = 200_000
+    /// Of any kind: each takes time, even one that means nothing here.
+    var xmlElements = 20_000_000
 
-    init(maxTriangles: Int) {
-        vertices = maxTriangles
-        triangles = maxTriangles
-        colors = maxTriangles
+    /// `limit` is for the triangles, and for the vertices.
+    init(limit: Int) {
+        vertices = limit
+        triangles = limit
     }
 }
 
 /// Streams an XML document from an untrusted file. A subclass gets the elements.
 ///
 /// 3MF forbids DTDs, because entities declared there can expand to gigabytes or point to other
-/// files. External entities are never loaded, and any declaration ends the parsing before
-/// an entity can be used. `XMLParser` does not report a DOCTYPE that declares nothing; it does
-/// no harm.
+/// files. `XMLParser` does not report every one of them, external entities are dropped silently,
+/// so a document with a DOCTYPE is refused before the parsing. Should one get past that check,
+/// external entities are still never loaded, and the declaration of an internal one ends the
+/// parsing before it can be used.
 class ThreeMFXMLReader: NSObject, XMLParserDelegate {
     private var failure: ModelError?
     private var parser: XMLParser?
     private var isCancelled: () -> Bool = { false }
-    private var elementCount = 0
+    /// Elements and pieces of text.
+    private var eventCount = 0
+    private(set) var elementsLeft: Int
     /// The URIs each prefix stands for, the innermost one is the last.
     private var namespaces: [String: [String]] = [:]
     /// Of the element being started or ended, 1 for the root.
     private(set) var depth = 0
 
+    init(maxElements: Int) {
+        elementsLeft = maxElements
+        super.init()
+    }
+
     /// Throws `damaged` if the document is broken anywhere, even if most of it could be read.
     final func run(_ data: Data, isCancelled: () -> Bool) throws {
+        if Self.hasDocumentType(data) { throw ModelError.damaged }
         try withoutActuallyEscaping(isCancelled) { isCancelled in
             let parser = XMLParser(data: data)
             self.isCancelled = isCancelled
@@ -61,6 +73,47 @@ class ThreeMFXMLReader: NSObject, XMLParserDelegate {
         guard failure == nil else { return }
         failure = error
         parser?.abortParsing()
+    }
+
+    /// Looks through what may come before the root element. Zeros are skipped, which makes UTF-16
+    /// look like ASCII.
+    private static func hasDocumentType(_ data: Data) -> Bool {
+        data.withUnsafeBytes { (all: UnsafeRawBufferPointer) in
+            var bytes = all.lazy.filter { $0 != 0 }.makeIterator()
+            /// Goes on past the first occurrence of `end`, which has two or three bytes.
+            func skip(past end: StaticString) -> Bool {
+                let size = end.utf8CodeUnitCount
+                var last: UInt32 = 0, wanted: UInt32 = 0
+                for i in 0..<size { wanted = wanted << 8 | UInt32(end.utf8Start[i]) }
+                let mask: UInt32 = size == 2 ? 0xFFFF : 0xFF_FFFF
+                while let byte = bytes.next() {
+                    last = (last << 8 | UInt32(byte)) & mask
+                    if last == wanted { return true }
+                }
+                return false
+            }
+            while let byte = bytes.next() {
+                guard byte == UInt8(ascii: "<") else { continue }
+                switch bytes.next() {
+                case UInt8(ascii: "?"):
+                    guard skip(past: "?>") else { return false }
+                case UInt8(ascii: "!"):
+                    // Either a comment or the document type.
+                    guard bytes.next() == UInt8(ascii: "-") else { return true }
+                    _ = bytes.next()
+                    guard skip(past: "-->") else { return false }
+                default:
+                    return false
+                }
+            }
+            return false
+        }
+    }
+
+    /// A long text or a long list of elements must not delay the cancellation.
+    private func countEvent() {
+        eventCount += 1
+        if eventCount & 0xFFFF == 0 { checkCancelled() }
     }
 
     final func checkCancelled() {
@@ -90,8 +143,9 @@ class ThreeMFXMLReader: NSObject, XMLParserDelegate {
     ) {
         guard failure == nil else { return }
         depth += 1
-        elementCount += 1
-        if elementCount & 0xFFFF == 0 { checkCancelled() }
+        elementsLeft -= 1
+        guard elementsLeft >= 0 else { return fail(.tooLarge) }
+        countEvent()
         start(elementName, in: namespaceURI ?? "", attributeDict)
     }
 
@@ -105,6 +159,7 @@ class ThreeMFXMLReader: NSObject, XMLParserDelegate {
 
     final func parser(_ parser: XMLParser, foundCharacters string: String) {
         guard failure == nil else { return }
+        countEvent()
         text(string)
     }
 
@@ -148,6 +203,11 @@ final class ThreeMFRelationshipsParser: ThreeMFXMLReader {
     private static let modelType = "http://schemas.microsoft.com/3dmanufacturing/2013/01/3dmodel"
     private var target: String?
 
+    private init() {
+        // Real files have a handful of relationships.
+        super.init(maxElements: 100_000)
+    }
+
     static func modelPath(in data: Data, isCancelled: () -> Bool) throws -> String? {
         let parser = ThreeMFRelationshipsParser()
         try parser.run(data, isCancelled: isCancelled)
@@ -165,8 +225,11 @@ final class ThreeMFModelParser: ThreeMFXMLReader {
     private static let core = "http://schemas.microsoft.com/3dmanufacturing/core/2015/02"
     private static let materials = "http://schemas.microsoft.com/3dmanufacturing/material/2015/02"
     private static let production = "http://schemas.microsoft.com/3dmanufacturing/production/2015/06"
-    /// An attribute may have megabytes.
-    private static let maxTextLength = 200
+    /// In bytes. An attribute may have megabytes, and one `Character` may, too. Enough for
+    /// the 80 characters the badge shows.
+    private static let maxTextLength = 320
+    /// An archive cannot have more parts anyway, see `ZipLimits`.
+    private static let maxPaths = 10_000
 
     private var part = ThreeMFModelPart()
     private var budget: ThreeMFBudget
@@ -180,21 +243,29 @@ final class ThreeMFModelParser: ThreeMFXMLReader {
     private var isInMesh = false
     private var components: [ThreeMFReference]?
     private var colorGroupID: UInt32?
-    private var colorGroup: [SIMD4<Float>?] = []
+    private var colorGroup: [ThreeMFColor?] = []
+    /// What the value of each path attribute means.
+    private var paths: [String: ThreeMFPath] = [:]
     /// The text of the metadata being read.
     private var application: String?
+    private var isApplicationFull = false
 
     private init(budget: ThreeMFBudget) {
         self.budget = budget
-        super.init()
+        super.init(maxElements: budget.xmlElements)
     }
 
     static func parse(
         _ data: Data, budget: inout ThreeMFBudget, isCancelled: () -> Bool
     ) throws -> ThreeMFModelPart {
         let parser = ThreeMFModelParser(budget: budget)
-        defer { budget = parser.budget }
+        defer {
+            budget = parser.budget
+            budget.xmlElements = parser.elementsLeft
+        }
         try parser.run(data, isCancelled: isCancelled)
+        // `XMLParser` need not mind a document without elements.
+        guard parser.hasModel else { throw ModelError.damaged }
         return parser.part
     }
 
@@ -242,7 +313,10 @@ final class ThreeMFModelParser: ThreeMFXMLReader {
             addColor(attributes["displaycolor"])
         case "metadata":
             // Deeper ones belong to objects and items.
-            if depth == 2, part.application == nil, attributes["name"] == "Application" { application = "" }
+            if depth == 2, part.application == nil, attributes["name"] == "Application" {
+                application = ""
+                isApplicationFull = false
+            }
         default:
             break
         }
@@ -265,8 +339,19 @@ final class ThreeMFModelParser: ThreeMFXMLReader {
     }
 
     override func text(_ string: String) {
-        guard let length = application?.count, length < Self.maxTextLength else { return }
-        application?.append(contentsOf: string.prefix(Self.maxTextLength - length))
+        guard application != nil, !isApplicationFull else { return }
+        isApplicationFull = !Self.append(string, to: &application!)
+    }
+
+    /// Appends what fits into the limit, returns false if that is not everything.
+    private static func append(_ string: String, to text: inout String) -> Bool {
+        var room = maxTextLength - text.utf8.count
+        for scalar in string.unicodeScalars {
+            room -= UTF8.width(scalar)
+            if room < 0 { return false }
+            text.unicodeScalars.append(scalar)
+        }
+        return true
     }
 
     // MARK: - Objects
@@ -275,7 +360,7 @@ final class ThreeMFModelParser: ThreeMFXMLReader {
         checkCancelled()
         guard takeElement() else { return }
         var object = ThreeMFObject()
-        object.name = String((attributes["name"] ?? "").prefix(Self.maxTextLength))
+        if let name = attributes["name"] { _ = Self.append(name, to: &object.name) }
         object.isDrawn = !["support", "solidsupport", "other"].contains(attributes["type"] ?? "model")
         object.color = Self.colorReference(group: attributes["pid"], index: attributes["pindex"])
         self.object = object
@@ -333,8 +418,19 @@ final class ThreeMFModelParser: ThreeMFXMLReader {
     private func reference(_ attributes: [String: String]) -> ThreeMFReference {
         ThreeMFReference(
             objectID: Self.index(attributes["objectid"]),
-            path: value("path", in: Self.production, of: attributes),
+            path: path(value("path", in: Self.production, of: attributes)),
             transform: Self.transform(attributes["transform"]))
+    }
+
+    /// Files use the same few paths many times.
+    private func path(_ text: String?) -> ThreeMFPath {
+        guard let text else { return .same }
+        guard text.utf8.count <= ThreeMFPath.maxLength else { return .unreadable }
+        if let known = paths[text] { return known }
+        guard paths.count < Self.maxPaths else { return .unreadable }
+        let path = ThreeMFPath.normalized(text).map { ThreeMFPath.part($0.lowercased()) } ?? .unreadable
+        paths[text] = path
+        return path
     }
 
     /// Whether there is room for one more.
@@ -353,9 +449,8 @@ final class ThreeMFModelParser: ThreeMFXMLReader {
     }
 
     private func addColor(_ text: String?) {
-        guard colorGroupID != nil else { return }
+        guard colorGroupID != nil, budget.colors > 0 else { return }
         budget.colors -= 1
-        guard budget.colors >= 0 else { return fail(.tooLarge) }
         colorGroup.append(Self.color(text))
     }
 
@@ -406,12 +501,11 @@ final class ThreeMFModelParser: ThreeMFXMLReader {
     }
 
     /// "#RRGGBB" or "#RRGGBBAA". The alpha is dropped: transparent materials are drawn opaque.
-    static func color(_ text: String?) -> SIMD4<Float>? {
+    static func color(_ text: String?) -> ThreeMFColor? {
         guard let text, text.utf8.count == 7 || text.utf8.count == 9, text.hasPrefix("#") else { return nil }
         let digits = text.dropFirst().compactMap(\.hexDigitValue)
         guard digits.count == text.utf8.count - 1 else { return nil }
-        func channel(_ i: Int) -> Float { Float(digits[2 * i] * 16 + digits[2 * i + 1]) / 255 }
-        return SIMD4(channel(0), channel(1), channel(2), 1)
+        return ThreeMFColor(rgb: digits.prefix(6).reduce(0) { $0 << 4 | UInt32($1) })
     }
 
     /// Twelve numbers: the images of the three axes, then the shift. The file multiplies rows by
@@ -419,7 +513,9 @@ final class ThreeMFModelParser: ThreeMFXMLReader {
     /// that cannot be read.
     static func transform(_ text: String?) -> simd_double4x4? {
         guard let text else { return matrix_identity_double4x4 }
-        let words = text.split(maxSplits: 12, whereSeparator: \.isWhitespace)
+        var words = text.split(maxSplits: 12, whereSeparator: \.isWhitespace)
+        // The rest after twelve numbers, which may be spaces.
+        if words.count == 13, words[12].allSatisfy(\.isWhitespace) { words.removeLast() }
         let m = words.compactMap { number(String($0)) }
         guard words.count == 12, m.count == 12 else { return nil }
         return simd_double4x4(columns: (

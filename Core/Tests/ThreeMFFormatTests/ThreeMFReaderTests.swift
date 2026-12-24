@@ -186,6 +186,23 @@ final class ThreeMFReaderTests: XCTestCase {
         }
     }
 
+    /// The path is long, and thousands of references lead to it.
+    func testLongPathVisitedManyTimes() throws {
+        var writer = cube()
+        let path = "/3D/" + String(repeating: "a", count: 1_000_000)
+        writer.root.objects.append(.init(id: 2, content: .components([.init(1, path: path)])))
+        for level in 3...17 {
+            writer.root.objects.append(
+                .init(id: level, content: .components([.init(level - 1), .init(level - 1)])))
+        }
+        writer.root.items.append(.init(17))
+        let start = Date()
+        let model = try load(writer)
+        XCTAssertLessThan(Date().timeIntervalSince(start), 5)
+        XCTAssertEqual(model.partCount, 1)
+        XCTAssertEqual(model.unreadPartCount, 1 << 15)
+    }
+
     // MARK: - Colors
 
     func testObjectColorFromBaseMaterials() throws {
@@ -258,6 +275,61 @@ final class ThreeMFReaderTests: XCTestCase {
         XCTAssertEqual(try load(writer).parts.map(\.color), [Self.red])
     }
 
+    /// Every object keeps its own part of the model, unless there are too many colors.
+    func testThousandsOfColorsDoNotRefuseTheModel() throws {
+        func mesh(colors: Int) -> Writer.Mesh {
+            var mesh = Writer.Mesh(
+                vertices: (0..<colors).flatMap { i in [[Double(i), 0, 0], [Double(i) + 1, 0, 0], [Double(i), 1, 0]] },
+                triangles: (0..<colors).map { [3 * $0, 3 * $0 + 1, 3 * $0 + 2] })
+            for i in 0..<colors { mesh.triangles[i].p1 = i }
+            return mesh
+        }
+        var writer = Writer(mesh(colors: 10_001))
+        let list = (0..<10_001).map { "<m:color color=\"#" + String(format: "%06X", $0) + "\"/>" }.joined()
+        writer.root.resources = "<m:colorgroup id=\"5\">\(list)</m:colorgroup>"
+        writer.root.objects[0].pid = 5
+        writer.root.objects[0].pindex = 255
+        var model = try load(writer)
+        XCTAssertEqual(model.parts.map(\.color), [Self.blue])
+        XCTAssertEqual(model.triangleCount, 10_001)
+
+        // As many as there may be parts. A second object needs room too.
+        writer.root.objects[0].content = .mesh(mesh(colors: 10_000))
+        model = try load(writer)
+        XCTAssertEqual(model.parts.count, 10_000)
+        writer.root.objects.append(.init(id: 2, content: .mesh(.cube())))
+        writer.root.items.append(.init(2))
+        model = try load(writer)
+        XCTAssertEqual(model.parts.map(\.color), [Self.blue, nil])
+        XCTAssertEqual(model.partCount, 2)
+    }
+
+    /// Identifiers are local to the file they are in.
+    func testColorsOfAnotherPartWithTheSameIdentifier() throws {
+        func part(_ color: String) -> Writer.ModelPart {
+            var part = cube().root
+            part.resources = "<m:colorgroup id=\"5\"><m:color color=\"\(color)\"/></m:colorgroup>"
+            part.objects[0].pid = 5
+            part.objects[0].pindex = 0
+            return part
+        }
+        var writer = Writer()
+        writer.root = part("#FF0000")
+        writer.otherParts["3D/other.model"] = part("#00FF00")
+        writer.root.items.append(.init(1, path: "/3D/other.model"))
+        XCTAssertEqual(try load(writer).parts.map(\.color), [Self.red, Self.green])
+    }
+
+    func testColorDefinedAfterTheObject() throws {
+        var writer = cube()
+        writer.root.objects[0].pid = 5
+        writer.root.objects[0].pindex = 0
+        writer.root.raw = writer.root.xml.replacingOccurrences(
+            of: "</resources>",
+            with: "<m:colorgroup id=\"5\"><m:color color=\"#FF0000\"/></m:colorgroup></resources>")
+        XCTAssertEqual(try load(writer).parts.map(\.color), [Self.red])
+    }
+
     func testSupportObjectsAreNotDrawn() throws {
         var writer = cube()
         for (i, type) in ["support", "solidsupport", "other", "model", "surface"].enumerated() {
@@ -312,6 +384,15 @@ final class ThreeMFReaderTests: XCTestCase {
         // 45 degrees between the faces.
         let part = try load(Writer(.cylinder(segments: 8))).parts[0]
         XCTAssertEqual(part.edges.count, 3 * 8)
+    }
+
+    /// The angle is exactly 30 degrees, so rounding must not decide.
+    func testCylinderOfTwelveSidesHasAllSharpSides() throws {
+        for radius in [10, 0.37, 12_345.678] {
+            let part = try load(Writer(.cylinder(segments: 12, radius: radius))).parts[0]
+            XCTAssertEqual(part.edges.count, 3 * 12, "\(radius)")
+        }
+        XCTAssertEqual(try load(Writer(.cylinder(segments: 13))).parts[0].edges.count, 2 * 13)
     }
 
     func testOpenBoundaryIsAnEdge() throws {
@@ -415,10 +496,10 @@ final class ThreeMFReaderTests: XCTestCase {
     func testTooManyTrianglesShowsSavedPictureOrTooLarge() throws {
         var writer = cube()
         var options = MeshOptions.preview
-        // The hard limit is three times this. The cube has 12 triangles and 24 vertices with normals.
-        options.maxTriangles = 8
+        // The limit is twice this. The cube has 12 triangles and 24 vertices with normals.
+        options.maxTriangles = 12
         XCTAssertEqual(try load(writer, options: options).triangleCount, 12)
-        for maxTriangles in [7, 3] {
+        for maxTriangles in [11, 5] {
             options.maxTriangles = maxTriangles
             assertLoad(writer.build(), options: options, throws: .tooLarge)
         }
@@ -434,10 +515,23 @@ final class ThreeMFReaderTests: XCTestCase {
         var writer = cube()
         writer.root.items = (0..<4).map { .init(1, transform: moved(Double($0) * 20, 0, 0)) }
         var options = MeshOptions.preview
-        options.maxTriangles = 32
+        options.maxTriangles = 48
         XCTAssertEqual(try load(writer, options: options).partCount, 4)
-        options.maxTriangles = 15
+        // Room for the triangles of three cubes and a half.
+        options.maxTriangles = 21
         assertLoad(writer.build(), options: options, throws: .tooLarge)
+    }
+
+    /// The declared size is enough, nothing is unpacked.
+    func testModelPartIsAtMost384MiB() throws {
+        func archive(size: UInt32) -> Data {
+            ZipWriter()
+                .add(name: "3D/3dmodel.model", data: Data(cube().root.xml.utf8), overrides: .init(size: size))
+                .build()
+        }
+        assertLoad(archive(size: 384 << 20 + 1), throws: .tooLarge)
+        // Allowed, but the content is much smaller than that.
+        assertLoad(archive(size: 384 << 20), throws: .damaged)
     }
 
     func testTooManyPartsAreTooLarge() throws {
@@ -469,6 +563,21 @@ final class ThreeMFReaderTests: XCTestCase {
         XCTAssertEqual(try load(writer).fallbackImage, writer.plate)
     }
 
+    /// Only the picture is read then.
+    func testFileAboveTheSizeLimitShowsSavedPicture() throws {
+        var writer = cube()
+        writer.plate = Writer.picture()
+        let data = writer.build()
+        var options = MeshOptions.preview
+        options.maxFileBytes = Int64(data.count)
+        XCTAssertEqual(try load(data, options: options).parts.count, 1)
+        options.maxFileBytes -= 1
+        let model = try load(data, options: options)
+        XCTAssertTrue(model.parts.isEmpty)
+        XCTAssertEqual(model.fallbackImage, writer.plate)
+        XCTAssertEqual(model.fallbackReason, .tooLarge)
+    }
+
     func testOtherErrors() throws {
         let data = cube().build()
         assertLoad(Data(), throws: .empty)
@@ -497,10 +606,12 @@ final class ThreeMFReaderTests: XCTestCase {
 
     func testSourceLineFromApplicationMetadata() throws {
         let long = String(repeating: "x", count: 100_000)
-        for (application, expected) in [
+        let cases: [(application: String, expected: String?)] = [
             ("BambuStudio-01.10.02.76", "BambuStudio-01.10.02.76"), ("A &amp; B", "A & B"), (" A 1\nB", "A 1"),
             ("", nil), (long, String(long.prefix(80))),
-        ] {
+            (String(repeating: "\u{1D11E}", count: 100), String(repeating: "\u{1D11E}", count: 80)),
+        ]
+        for (application, expected) in cases {
             var writer = cube()
             writer.root.application = application
             XCTAssertEqual(try load(writer).sourceLine, expected)

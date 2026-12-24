@@ -8,12 +8,12 @@ struct ThreeMFModelPart {
     /// The program that wrote the file.
     var application: String?
     var objects: [UInt32: ThreeMFObject] = [:]
-    /// sRGB, by the identifier of the group; nil for a color that cannot be read.
-    var colors: [UInt32: [SIMD4<Float>?]] = [:]
+    /// By the identifier of the group; nil for a color that cannot be read.
+    var colors: [UInt32: [ThreeMFColor?]] = [:]
     var items: [ThreeMFReference] = []
 
     /// nil if there is no such color. Textures and mixtures are not read, so theirs are missing too.
-    func color(_ reference: ThreeMFColorReference) -> SIMD4<Float>? {
+    func color(_ reference: ThreeMFColorReference) -> ThreeMFColor? {
         guard let group = colors[reference.group], Int(reference.index) < group.count else { return nil }
         return group[Int(reference.index)]
     }
@@ -44,6 +44,17 @@ struct ThreeMFMesh {
     var triangleColors: [ThreeMFColorReference] = []
 }
 
+/// Opaque, in sRGB, a byte for each channel.
+struct ThreeMFColor: Hashable {
+    /// 0xRRGGBB
+    var rgb: UInt32
+
+    var rgba: SIMD4<Float> {
+        func channel(_ shift: UInt32) -> Float { Float(rgb >> shift & 0xFF) / 255 }
+        return SIMD4(channel(16), channel(8), channel(0), 1)
+    }
+}
+
 /// There is one for every triangle of a colored mesh, so it is kept small.
 struct ThreeMFColorReference: Equatable {
     static let missing = UInt32.max
@@ -57,8 +68,7 @@ struct ThreeMFColorReference: Equatable {
 struct ThreeMFReference {
     /// nil if it cannot be read.
     var objectID: UInt32?
-    /// Another model part of the archive; nil for the same one.
-    var path: String?
+    var path = ThreeMFPath.same
     /// nil if it cannot be read.
     var transform: simd_double4x4?
 }
@@ -74,7 +84,7 @@ struct ThreeMFOccurrence {
     var objectColor: ThreeMFColorReference
 
     /// Colors cannot change inside a triangle, the one of the first corner counts.
-    func color(_ triangleColor: ThreeMFColorReference) -> SIMD4<Float>? {
+    func color(_ triangleColor: ThreeMFColorReference) -> ThreeMFColor? {
         let byDefault = part.color(objectColor)
         // Without an index the default of the object counts, whatever the group is.
         guard triangleColor.index != ThreeMFColorReference.missing else { return byDefault }
@@ -84,9 +94,20 @@ struct ThreeMFOccurrence {
     }
 }
 
-enum ThreeMFPath {
-    /// Without the leading "/"; nil if the path is not a plain one inside the archive.
+/// The model part an object is in.
+enum ThreeMFPath: Equatable {
+    case same
+    /// Normalized and in lower case, as names in the archive ignore the case. This is done once,
+    /// while parsing: a reference may be followed thousands of times.
+    case part(String)
+    case unreadable
+
+    /// Far more than any real path has.
+    static let maxLength = 1024
+
+    /// Without the leading "/"; nil if the path is very long or not a plain one inside the archive.
     static func normalized(_ path: String) -> String? {
+        guard path.utf8.count <= maxLength else { return nil }
         let relative = path.hasPrefix("/") ? String(path.dropFirst()) : path
         let names = relative.split(separator: "/", omittingEmptySubsequences: false)
         guard !relative.contains("\\"), names.allSatisfy({ !$0.isEmpty && $0 != "." && $0 != ".." }) else {
@@ -118,7 +139,7 @@ struct ThreeMFAssembler {
     private var triangles = 0
     private var vertices = 0
     private var visits = 0
-    /// By the path in lower case: names in the archive ignore the case.
+    /// By the path in lower case.
     private var parts: [String: ThreeMFModelPart] = [:]
     private var unreadableParts: Set<String> = []
 
@@ -131,7 +152,8 @@ struct ThreeMFAssembler {
         of root: ThreeMFModelPart, at rootPath: String, isCancelled: () -> Bool,
         loadPart: (String) throws -> ThreeMFModelPart?
     ) throws {
-        parts[rootPath.lowercased()] = root
+        let rootPath = rootPath.lowercased()
+        parts[rootPath] = root
         for item in root.items {
             try add(
                 item, from: rootPath, to: matrix_identity_double4x4, ancestors: [],
@@ -147,8 +169,11 @@ struct ThreeMFAssembler {
         visits += 1
         if visits > Self.maxVisits { throw ModelError.tooLarge }
 
-        var target: String? = currentPath
-        if let path = reference.path { target = ThreeMFPath.normalized(path) }
+        let target: String? = switch reference.path {
+        case .same: currentPath
+        case .part(let path): path
+        case .unreadable: nil
+        }
         guard ancestors.count < Self.maxDepth, let path = target,
               let id = reference.objectID, let transform = reference.transform,
               let part = try part(at: path, loadPart: loadPart), let object = part.objects[id]
@@ -156,7 +181,7 @@ struct ThreeMFAssembler {
             unreadCount += 1
             return
         }
-        let node = Node(part: path.lowercased(), object: id)
+        let node = Node(part: path, object: id)
         guard !ancestors.contains(node) else {
             unreadCount += 1
             return
@@ -189,14 +214,13 @@ struct ThreeMFAssembler {
     private mutating func part(
         at path: String, loadPart: (String) throws -> ThreeMFModelPart?
     ) throws -> ThreeMFModelPart? {
-        let key = path.lowercased()
-        if let part = parts[key] { return part }
-        if unreadableParts.contains(key) { return nil }
+        if let part = parts[path] { return part }
+        if unreadableParts.contains(path) { return nil }
         guard let part = try loadPart(path) else {
-            unreadableParts.insert(key)
+            unreadableParts.insert(path)
             return nil
         }
-        parts[key] = part
+        parts[path] = part
         return part
     }
 }

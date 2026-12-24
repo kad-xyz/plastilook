@@ -8,14 +8,16 @@ import simd
 struct ThreeMFMesher {
     /// Faces that meet at a smaller angle are parts of one curved surface and get common normals;
     /// at this angle or a larger one there is an edge. Curved surfaces are exported with steps of
-    /// 5 to 20 degrees, while the flattest edges that matter, like chamfers, have 45.
-    private static let creaseAngle = 30 * Double.pi / 180
+    /// 5 to 20 degrees, while the flattest edges that matter, like chamfers, have 45. Half a degree
+    /// less than 30, the angle of a cylinder with 12 sides: rounding must not tell them apart.
+    private static let creaseAngle = 29.5 * Double.pi / 180
     private static let creaseCosine = cos(creaseAngle)
 
     /// What the rest of the model may still take.
     struct Limits {
         var parts: Int
         var vertices: Int
+        /// At least one. An object with more colors than this gets only its own.
         /// Two points for every line; nil if no lines are wanted.
         var edgePoints: Int?
     }
@@ -36,29 +38,11 @@ struct ThreeMFMesher {
         var triangle: Int
     }
 
-    /// The triangles at one edge of the mesh.
-    private struct EdgeFaces {
-        static let none = UInt32.max
-        static let many = UInt32.max - 1
-
-        var first = none
-        /// `none` at an open boundary, `many` if there are more than two triangles.
-        var second = none
-
-        mutating func add(_ triangle: UInt32) {
-            if first == Self.none {
-                first = triangle
-            } else {
-                second = second == Self.none ? triangle : Self.many
-            }
-        }
-    }
-
     /// Millimeters.
     private var positions: [SIMD3<Float>]
     /// Vertex indices, three for each good triangle.
     private var corners: [UInt32] = []
-    private var colors: [SIMD4<Float>?] = []
+    private var colors: [ThreeMFColor?] = []
     /// An index into `colors` for each good triangle; empty if there is only one color.
     private var colorOfTriangle: [UInt32] = []
     private var low = SIMD3(repeating: Float.infinity)
@@ -66,8 +50,7 @@ struct ThreeMFMesher {
 
     private var triangleCount: Int { corners.count / 3 }
 
-    /// nil if there is no triangle to draw. Throws `tooLarge` if the limit of parts or vertices is
-    /// exceeded.
+    /// nil if there is no triangle to draw. Throws `tooLarge` if the limit of vertices is exceeded.
     static func mesh(
         _ occurrence: ThreeMFOccurrence, millimetersInUnit: Double, limits: Limits, isCancelled: () -> Bool
     ) throws -> Output? {
@@ -91,8 +74,8 @@ struct ThreeMFMesher {
         let (x, y, z, _) = toWorld.columns
         let isMirrored = simd_double3x3(Self.xyz(x), Self.xyz(y), Self.xyz(z)).determinant < 0
 
-        let hasTriangleColors = !mesh.triangleColors.isEmpty
-        var indexOfColor: [SIMD4<Float>?: UInt32] = [:]
+        var hasTriangleColors = !mesh.triangleColors.isEmpty
+        var indexOfColor: [ThreeMFColor?: UInt32] = [:]
         // Neighbors mostly have the same color, so the last one is worth remembering.
         var lastReference: ThreeMFColorReference?
         var lastColor: UInt32 = 0
@@ -125,8 +108,13 @@ struct ThreeMFMesher {
                 let color = occurrence.color(reference)
                 if let index = indexOfColor[color] {
                     lastColor = index
+                } else if colors.count == maxColors {
+                    // Colors are worth less than the model.
+                    hasTriangleColors = false
+                    colors = [occurrence.color(ThreeMFColorReference())]
+                    colorOfTriangle = []
+                    continue
                 } else {
-                    guard colors.count < maxColors else { throw ModelError.tooLarge }
                     lastColor = UInt32(colors.count)
                     indexOfColor[color] = lastColor
                     colors.append(color)
@@ -145,37 +133,19 @@ struct ThreeMFMesher {
     private func smooth(
         maxEdgePoints: Int?, isCancelled: () -> Bool
     ) throws -> (groupOfCorner: [UInt32], groupCount: Int, lines: [Line]?) {
-        // The caller has limited the number of triangles: this takes most of the memory.
-        var edges: [UInt64: EdgeFaces] = [:]
-        edges.reserveCapacity(triangleCount * 3 / 2)
-        for triangle in 0..<triangleCount {
-            try Self.poll(triangle, isCancelled)
-            for side in 0..<3 {
-                edges[edgeKey(triangle, side), default: EdgeFaces()].add(UInt32(triangle))
-            }
-        }
-
         // Corners start in groups of their own; a smooth edge joins those at both of its ends.
         // This way a vertex gets one normal for each run of smooth faces around it.
         var groups = Array(0..<UInt32(corners.count))
         var lines: [Line]? = maxEdgePoints == nil ? nil : []
-        for triangle in 0..<triangleCount {
-            try Self.poll(triangle, isCancelled)
-            for side in 0..<3 {
-                // Each edge once, in the order of the triangles.
-                guard let faces = edges[edgeKey(triangle, side)], faces.first == UInt32(triangle) else { continue }
-                let from = corners[3 * triangle + side], to = corners[3 * triangle + (side + 1) % 3]
-                if faces.second < EdgeFaces.many, isSmooth(triangle, Int(faces.second)) {
-                    for vertex in [from, to] {
-                        Self.join(
-                            corner(of: triangle, at: vertex), corner(of: Int(faces.second), at: vertex), &groups)
-                    }
-                } else if let count = lines?.count, let maxEdgePoints {
-                    if 2 * (count + 1) > maxEdgePoints {
-                        lines = nil
-                    } else {
-                        lines?.append(Line(from: from, to: to, triangle: triangle))
-                    }
+        try forEachEdge(isCancelled: isCancelled) { from, to, first, second in
+            if let second, isSmooth(first, second) {
+                Self.join(corner(of: first, at: from), corner(of: second, at: from), &groups)
+                Self.join(corner(of: first, at: to), corner(of: second, at: to), &groups)
+            } else if let count = lines?.count, let maxEdgePoints {
+                if 2 * (count + 1) > maxEdgePoints {
+                    lines = nil
+                } else {
+                    lines?.append(Line(from: from, to: to, triangle: first))
                 }
             }
         }
@@ -194,9 +164,56 @@ struct ThreeMFMesher {
         return (groups, Int(count), lines)
     }
 
-    private func edgeKey(_ triangle: Int, _ side: Int) -> UInt64 {
-        let a = corners[3 * triangle + side], b = corners[3 * triangle + (side + 1) % 3]
-        return UInt64(min(a, b)) << 32 | UInt64(max(a, b))
+    /// Calls `body` once for each edge with its ends and its first triangle. The second triangle is
+    /// nil unless the edge has exactly two.
+    ///
+    /// The sides of all triangles are grouped by the lower of their two vertices, then sorted by
+    /// the higher one. This takes 8 bytes for a side whatever the shape of the mesh is, several
+    /// times less than a dictionary of the edges.
+    private func forEachEdge(
+        isCancelled: () -> Bool, _ body: (_ from: UInt32, _ to: UInt32, _ first: Int, _ second: Int?) -> Void
+    ) throws {
+        // Where the sides of each vertex start; one more for the end of the last.
+        var starts = [UInt32](repeating: 0, count: positions.count + 1)
+        for side in corners.indices { starts[Int(ends(ofSide: side).low) + 1] += 1 }
+        for vertex in positions.indices { starts[vertex + 1] += starts[vertex] }
+
+        // The higher vertex, then the number of the side: triangles stay in their order.
+        var sides = [UInt64](repeating: 0, count: corners.count)
+        var next = starts
+        for side in corners.indices {
+            try Self.poll(side, isCancelled)
+            let (low, high) = ends(ofSide: side)
+            sides[Int(next[Int(low)])] = UInt64(high) << 32 | UInt64(side)
+            next[Int(low)] += 1
+        }
+        next = []
+
+        try sides.withUnsafeMutableBufferPointer { sides in
+            for vertex in positions.indices {
+                try Self.poll(vertex, isCancelled)
+                let range = Int(starts[vertex])..<Int(starts[vertex + 1])
+                if range.count > 1 {
+                    var sidesOfVertex = UnsafeMutableBufferPointer(rebasing: sides[range])
+                    sidesOfVertex.sort()
+                }
+                var i = range.lowerBound
+                while i < range.upperBound {
+                    var end = i + 1
+                    while end < range.upperBound, sides[end] >> 32 == sides[i] >> 32 { end += 1 }
+                    let first = Int(sides[i] & 0xFFFF_FFFF) / 3
+                    let second = end - i == 2 ? Int(sides[i + 1] & 0xFFFF_FFFF) / 3 : nil
+                    body(UInt32(vertex), UInt32(sides[i] >> 32), first, second)
+                    i = end
+                }
+            }
+        }
+    }
+
+    /// The vertices of the side that starts at a corner.
+    private func ends(ofSide side: Int) -> (low: UInt32, high: UInt32) {
+        let a = corners[side], b = corners[side % 3 == 2 ? side - 2 : side + 1]
+        return (min(a, b), max(a, b))
     }
 
     private func isSmooth(_ first: Int, _ second: Int) -> Bool {
@@ -253,7 +270,7 @@ struct ThreeMFMesher {
         for (color, value) in colors.enumerated() {
             if isCancelled() { throw ModelError.cancelled }
             var part = Part(
-                name: name, color: value, positions: [], normals: [], indices: [], edges: linesOfColor[color])
+                name: name, color: value?.rgba, positions: [], normals: [], indices: [], edges: linesOfColor[color])
             func add(_ triangle: Int) {
                 for corner in 3 * triangle..<3 * triangle + 3 {
                     let group = Int(groupOfCorner[corner])

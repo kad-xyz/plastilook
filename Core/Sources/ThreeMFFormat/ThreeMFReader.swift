@@ -32,17 +32,29 @@ private enum ThreeMFLoader {
     private static let defaultModelPath = "3D/3dmodel.model"
     /// The standard one first, then the one of Bambu Studio.
     private static let picturePaths = ["Metadata/thumbnail.png", "Metadata/plate_1.png"]
+    /// One model part, unpacked: enough for the largest mesh that is drawn.
+    private static let maxPartBytes = 384 * 1024 * 1024
     /// Far more than a picture of a model needs.
     private static let maxPictureBytes = 32 * 1024 * 1024
 
     static func load(_ url: URL, options: MeshOptions, isCancelled: () -> Bool) throws -> Model {
         if isCancelled() { throw ModelError.cancelled }
-        let data = try read(url, maxBytes: options.maxFileBytes)
+        let (data, isTooLarge) = try read(url, maxBytes: options.maxFileBytes)
+        var model = Model(parts: [], boundsMin: .zero, boundsMax: .zero, partCount: 0, isApproximate: false)
+        if isTooLarge {
+            // Reads the list of the files and the picture, the rest of the file is not touched.
+            guard let picture = savedPicture(in: data) else { throw ModelError.tooLarge }
+            model.fallbackImage = picture
+            model.fallbackReason = .tooLarge
+            return model
+        }
+
+        var limits = ZipLimits()
+        limits.maxEntryBytes = maxPartBytes
         var archive: ZipArchive
-        do { archive = try ZipArchive(data: data) } catch { throw modelError(error) }
+        do { archive = try ZipArchive(data: data, limits: limits) } catch { throw modelError(error) }
         let rootPath = try rootModelPath(in: &archive, isCancelled: isCancelled)
 
-        var model = Model(parts: [], boundsMin: .zero, boundsMax: .zero, partCount: 0, isApproximate: false)
         do {
             try fill(&model, from: &archive, rootPath: rootPath, options: options, isCancelled: isCancelled)
             return model
@@ -59,14 +71,16 @@ private enum ThreeMFLoader {
 
     // MARK: - File
 
-    private static func read(_ url: URL, maxBytes: Int64) throws -> Data {
+    private static func read(_ url: URL, maxBytes: Int64) throws -> (data: Data, isTooLarge: Bool) {
         do {
             let file = try FileHandle(forReadingFrom: url)
             defer { try? file.close() }
             let size = try file.seekToEnd()
             if size == 0 { throw ModelError.empty }
-            if size > UInt64(max(maxBytes, 0)) { throw ModelError.tooLarge }
-            return try Data(contentsOf: url, options: .mappedIfSafe)
+            let isTooLarge = size > UInt64(max(maxBytes, 0))
+            // On a volume that may go away, `mappedIfSafe` would read all of a file of any size.
+            let options: Data.ReadingOptions = isTooLarge ? .alwaysMapped : .mappedIfSafe
+            return (try Data(contentsOf: url, options: options), isTooLarge)
         } catch {
             throw modelError(error)
         }
@@ -148,11 +162,14 @@ private enum ThreeMFLoader {
         _ model: inout Model, from archive: inout ZipArchive, rootPath: String, options: MeshOptions,
         isCancelled: () -> Bool
     ) throws {
-        var budget = ThreeMFBudget(maxTriangles: options.hardTriangleLimit)
+        // For the triangles and for the vertices, of the file and of the model alike. Lower than
+        // for the other formats: the edges are looked for here, which takes memory on top.
+        let limit = options.maxTriangles * 2
+        var budget = ThreeMFBudget(limit: limit)
         let root = try readPart(rootPath, from: &archive, budget: &budget, isCancelled: isCancelled)
         model.sourceLine = root.application.flatMap(sourceLine)
 
-        var assembler = ThreeMFAssembler(maxTriangles: options.hardTriangleLimit)
+        var assembler = ThreeMFAssembler(maxTriangles: limit)
         defer { model.unreadPartCount += assembler.unreadCount }
         try assembler.addBuild(of: root, at: rootPath, isCancelled: isCancelled) { path in
             do {
@@ -170,13 +187,13 @@ private enum ThreeMFLoader {
         // Each line is an array of its own, so edges take far more memory than triangles.
         // A model with too many is still drawn, without any.
         var hasEdges = true
-        for occurrence in assembler.occurrences {
+        for (i, occurrence) in assembler.occurrences.enumerated() {
             if isCancelled() { throw ModelError.cancelled }
             let limits = ThreeMFMesher.Limits(
-                parts: ThreeMFAssembler.maxParts - model.parts.count,
-                vertices: options.hardTriangleLimit - vertexCount,
+                // Every occurrence still to come needs at least one.
+                parts: ThreeMFAssembler.maxParts - model.parts.count - (assembler.occurrences.count - i - 1),
+                vertices: limit - vertexCount,
                 edgePoints: hasEdges ? options.maxTriangles - edgePointCount : nil)
-            guard limits.parts > 0 else { throw ModelError.tooLarge }
             // The unit of the root counts for the whole file.
             guard let mesh = try ThreeMFMesher.mesh(
                 occurrence, millimetersInUnit: root.millimetersInUnit, limits: limits, isCancelled: isCancelled)
