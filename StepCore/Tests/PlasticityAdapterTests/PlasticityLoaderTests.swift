@@ -144,6 +144,12 @@ final class PlasticityLoaderTests: XCTestCase {
         writer.thumbnail = Data([0x89, 0x50, 0x4E, 0x47, 1, 2, 3])
         XCTAssertThrowsError(try load(writer)) { XCTAssertEqual($0 as? ModelError, .empty) }
 
+        // Plasticity saves a PNG with one picture.
+        for other in [try picture(.jpeg), try picture(.png, frames: 2)] {
+            writer.thumbnail = other
+            XCTAssertThrowsError(try load(writer)) { XCTAssertEqual($0 as? ModelError, .empty) }
+        }
+
         writer.thumbnail = try png()
         let model = try load(writer)
         XCTAssertEqual(model.fallbackImage, writer.thumbnail)
@@ -420,14 +426,18 @@ final class PlasticityLoaderTests: XCTestCase {
         }
     }
 
-    private func png() throws -> Data {
+    private func png() throws -> Data { try picture(.png) }
+
+    private func picture(_ type: UTType, frames: Int = 1) throws -> Data {
         let context = try XCTUnwrap(CGContext(
             data: nil, width: 8, height: 8, bitsPerComponent: 8, bytesPerRow: 0,
             space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
         let data = NSMutableData()
         let destination = try XCTUnwrap(CGImageDestinationCreateWithData(
-            data, UTType.png.identifier as CFString, 1, nil))
-        CGImageDestinationAddImage(destination, try XCTUnwrap(context.makeImage()), nil)
+            data, type.identifier as CFString, frames, nil))
+        for _ in 0..<frames {
+            CGImageDestinationAddImage(destination, try XCTUnwrap(context.makeImage()), nil)
+        }
         XCTAssertTrue(CGImageDestinationFinalize(destination))
         return data as Data
     }
