@@ -1,4 +1,5 @@
 import Foundation
+import simd
 import XCTest
 @testable import PlasticityFormat
 
@@ -8,6 +9,7 @@ final class RealFilesTests: XCTestCase {
     private struct Info: Decodable {
         let parts: Int
         let triangles: Int
+        let size_mm: [Double]
     }
 
     private static let reference = URL(fileURLWithPath: #filePath)
@@ -38,8 +40,25 @@ final class RealFilesTests: XCTestCase {
                 sum + document.meshes[instance.meshIndex].indices.count / 3
             }
             XCTAssertEqual(triangles, info.triangles, "triangles in \(name)")
+            let size = Self.size(of: document)
+            for axis in 0..<3 {
+                XCTAssertEqual(size[axis] * 1000, info.size_mm[axis], accuracy: 0.02, "size on axis \(axis) in \(name)")
+            }
             XCTAssertEqual(document.skipped, [], "skipped in \(name)")
         }
+    }
+
+    private static func size(of document: PlasticityDocument) -> SIMD3<Double> {
+        var low = SIMD3<Double>(repeating: .infinity)
+        var high = -low
+        for instance in document.instances {
+            for position in document.meshes[instance.meshIndex].positions {
+                let point = SIMD4<Double>(instance.transform * SIMD4<Float>(position, 1))
+                low = simd_min(low, SIMD3<Double>(point.x, point.y, point.z))
+                high = simd_max(high, SIMD3<Double>(point.x, point.y, point.z))
+            }
+        }
+        return document.instances.isEmpty ? .zero : high - low
     }
 
     /// `info` does not print the number of distinct meshes, so ask the module itself.
@@ -58,7 +77,7 @@ final class RealFilesTests: XCTestCase {
     private static func python(_ arguments: [String]) throws -> Data {
         let process = Process()
         process.executableURL = URL(fileURLWithPath: "/usr/bin/env")
-        process.arguments = ["python3", "-B"] + arguments
+        process.arguments = ["python3", "-I", "-B"] + arguments
         let pipe = Pipe()
         process.standardOutput = pipe
         try process.run()
