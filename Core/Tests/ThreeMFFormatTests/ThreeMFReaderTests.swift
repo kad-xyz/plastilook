@@ -163,6 +163,27 @@ final class ThreeMFReaderTests: XCTestCase {
         }
     }
 
+    /// The format wants one of them, but both can be drawn.
+    func testObjectWithMeshAndComponents() throws {
+        for isMeshFirst in [true, false] {
+            var writer = cube()
+            writer.root.objects.append(.init(id: 2, content: .mesh(.cube(side: 5))))
+            writer.root.items = [.init(2, transform: moved(0, 0, 100))]
+            let components = "<components><component objectid=\"1\" transform=\"1 0 0 0 1 0 0 0 1 50 0 0\"/></components>"
+            let xml = writer.root.xml
+            let second = try XCTUnwrap(xml.range(of: "<object id=\"2\""))
+            let place = try XCTUnwrap(xml.range(of: isMeshFirst ? "</mesh>" : "<mesh>", range: second.lowerBound..<xml.endIndex))
+            var raw = xml
+            raw.insert(contentsOf: components, at: isMeshFirst ? place.upperBound : place.lowerBound)
+            writer.root.raw = raw
+            let model = try load(writer)
+            XCTAssertEqual(model.partCount, 2)
+            XCTAssertEqual(model.unreadPartCount, 0)
+            XCTAssertEqual(model.boundsMin, [0, 0, 100])
+            XCTAssertEqual(model.boundsMax, [60, 10, 110])
+        }
+    }
+
     func testMissingObjectIsSkipped() throws {
         var writer = cube()
         writer.root.items.append(.init(99))
@@ -534,6 +555,17 @@ final class ThreeMFReaderTests: XCTestCase {
         assertLoad(archive(size: 384 << 20), throws: .damaged)
     }
 
+    /// What lib3mf writes, the library that many programs use.
+    func testZip64Package() throws {
+        var writer = cube()
+        writer.otherParts["3D/other.model"] = cube().root
+        writer.root.items.append(.init(1, path: "/3D/other.model", transform: moved(20, 0, 0)))
+        let model = try load(writer.build(isZip64: true))
+        XCTAssertEqual(model.partCount, 2)
+        XCTAssertEqual(model.unreadPartCount, 0)
+        XCTAssertEqual(model.boundsMax, [30, 10, 10])
+    }
+
     func testTooManyPartsAreTooLarge() throws {
         var writer = cube()
         writer.root.items = Array(repeating: .init(1), count: 10_001)
@@ -602,6 +634,17 @@ final class ThreeMFReaderTests: XCTestCase {
         writer.plate = Writer.picture()
         try writer.build().write(to: url)
         XCTAssertEqual(try format.loadForThumbnail(url, isCancelled: { false }).fallbackImage, writer.plate)
+        // The second reading must cost nothing: the model part is large and broken, and any look at
+        // it would show.
+        let broken = ZipWriter()
+            .add(name: "3D/3dmodel.model", data: Data(count: 50_000_000), overrides: .init(headerOffset: 1))
+            .add(name: "Metadata/plate_1.png", data: try XCTUnwrap(writer.plate), method: .stored)
+            .build()
+        var options = format.thumbnailOptions
+        XCTAssertEqual(try load(broken, options: options).fallbackReason, .damaged)
+        options.maxFileBytes = 0
+        XCTAssertEqual(try load(broken, options: options).fallbackReason, .tooLarge)
+
         // Nobody waits for the picture any more.
         XCTAssertThrowsError(try format.loadForThumbnail(url, isCancelled: { true })) {
             XCTAssertEqual($0 as? ModelError, .cancelled)

@@ -20,19 +20,15 @@ struct ThreeMFModelPart {
 }
 
 struct ThreeMFObject {
-    enum Content {
-        /// Empty for an object without any content.
-        case mesh(ThreeMFMesh)
-        case components([ThreeMFReference])
-    }
-
     var name = ""
-    /// Supports and helper objects are not drawn. Says nothing about an object made of components:
-    /// each of those has a type of its own.
+    /// Supports and helper objects are not drawn. Says nothing about the components: each of
+    /// those has a type of its own.
     var isDrawn = true
     /// For the triangles without a color of their own.
     var color = ThreeMFColorReference()
-    var content = Content.mesh(ThreeMFMesh())
+    /// The format allows either a mesh or components, but an object with both is drawn whole.
+    var mesh = ThreeMFMesh()
+    var components: [ThreeMFReference]?
 }
 
 struct ThreeMFMesh {
@@ -188,26 +184,23 @@ struct ThreeMFAssembler {
         }
 
         let toModel = parent * transform
-        switch object.content {
-        case .components(let components):
-            for component in components {
-                try add(
-                    component, from: path, to: toModel, ancestors: ancestors + [node],
-                    isCancelled: isCancelled, loadPart: loadPart)
-            }
-        case .mesh(let mesh):
-            guard object.isDrawn else { return }
-            guard !mesh.indices.isEmpty else {
-                unreadCount += 1
-                return
-            }
-            triangles += mesh.indices.count / 3
-            vertices += mesh.vertices.count
-            occurrences.append(ThreeMFOccurrence(
-                name: object.name, mesh: mesh, toModel: toModel, part: part, objectColor: object.color))
-            guard triangles <= maxTriangles, vertices <= maxTriangles, occurrences.count <= Self.maxParts else {
-                throw ModelError.tooLarge
-            }
+        for component in object.components ?? [] {
+            try add(
+                component, from: path, to: toModel, ancestors: ancestors + [node],
+                isCancelled: isCancelled, loadPart: loadPart)
+        }
+        guard object.isDrawn else { return }
+        let mesh = object.mesh
+        guard !mesh.indices.isEmpty else {
+            if object.components == nil { unreadCount += 1 }
+            return
+        }
+        triangles += mesh.indices.count / 3
+        vertices += mesh.vertices.count
+        occurrences.append(ThreeMFOccurrence(
+            name: object.name, mesh: mesh, toModel: toModel, part: part, objectColor: object.color))
+        guard triangles <= maxTriangles, vertices <= maxTriangles, occurrences.count <= Self.maxParts else {
+            throw ModelError.tooLarge
         }
     }
 

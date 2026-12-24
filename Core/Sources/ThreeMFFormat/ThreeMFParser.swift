@@ -364,11 +364,8 @@ final class ThreeMFModelParser: ThreeMFXMLReader {
 
     private func endObject() {
         guard var object else { return }
-        if let components {
-            object.content = .components(components)
-        } else {
-            object.content = .mesh(mesh)
-        }
+        object.mesh = mesh
+        object.components = components
         // Identifiers are unique in a valid file.
         if let objectID, part.objects[objectID] == nil { part.objects[objectID] = object }
         self.object = nil

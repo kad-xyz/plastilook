@@ -380,10 +380,7 @@ final class ThreeMFParserTests: XCTestCase {
     }
 
     private func mesh(_ object: ThreeMFObject) throws -> ThreeMFMesh {
-        guard case .mesh(let mesh) = object.content else {
-            XCTFail("not a mesh")
-            return ThreeMFMesh()
-        }
-        return mesh
+        XCTAssertNil(object.components)
+        return object.mesh
     }
 }
