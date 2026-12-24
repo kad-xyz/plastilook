@@ -13,18 +13,21 @@ public enum SceneBuilder {
     /// Empty space on each side of the model, as a fraction of the frame.
     private static let margin = 0.1
 
-    /// The Z axis of the model points up. The camera is orthographic and isometric; the model
-    /// fits a square frame with a 10 % margin, see `fitCamera` for other frames.
+    /// The Z axis of the model points up. The camera is orthographic and looks as the model asks,
+    /// or isometric; the model fits a square frame with a 10 % margin, see `fitCamera` for other frames.
     public static func makeScene(_ model: Model, appearance: SceneAppearance) -> SCNScene {
         let scene = SCNScene()
-        let edgeMaterial = makeEdgeMaterial(shift: Float(diagonal(model) * 0.001))
+        let shift = Float(diagonal(model) * 0.001)
+        let darkEdges = makeEdgeMaterial(color(0.15, 0.15, 0.15), shift: shift)
+        let lightEdges = makeEdgeMaterial(color(0.85, 0.85, 0.85), shift: shift)
         let parts = SCNNode()
         parts.name = partsNodeName
         for part in model.parts {
-            let node = SCNNode(geometry: surface(part))
+            let surfaceColor = part.color ?? defaultColor
+            let node = SCNNode(geometry: surface(part, surfaceColor))
             node.name = part.name
             if let lines = lines(part.edges) {
-                lines.firstMaterial = edgeMaterial
+                lines.firstMaterial = isDark(surfaceColor) ? lightEdges : darkEdges
                 let edges = SCNNode(geometry: lines)
                 edges.name = edgesNodeName
                 node.addChildNode(edges)
@@ -39,23 +42,15 @@ public enum SceneBuilder {
         return scene
     }
 
-    /// Changes the background and the edge color of a scene made by `makeScene`.
+    /// Changes the background of a scene made by `makeScene`. Edges are drawn over their own part,
+    /// so their color depends on the part and suits any background.
     public static func apply(_ appearance: SceneAppearance, to scene: SCNScene) {
-        let edge: NSColor
         switch appearance {
         case .light:
             scene.background.contents = color(0.96, 0.96, 0.97)
-            edge = color(0.15, 0.15, 0.15)
         case .dark:
             scene.background.contents = color(0.13, 0.13, 0.14)
-            // Light, or black parts would be lost on the dark background. Brighter than any side
-            // of a part without a color.
-            edge = color(0.85, 0.85, 0.85)
         }
-        // All parts share one edge material.
-        let parts = scene.rootNode.childNode(withName: partsNodeName, recursively: false)
-        let edges = parts?.childNodes.lazy.compactMap { $0.childNode(withName: edgesNodeName, recursively: false) }.first
-        edges?.geometry?.firstMaterial?.diffuse.contents = edge
     }
 
     /// Sets the zoom so that the model fits a frame with the given width to height ratio.
@@ -73,11 +68,21 @@ public enum SceneBuilder {
 
     // MARK: - Geometry
 
-    private static func surface(_ part: Part) -> SCNGeometry {
+    private static let defaultColor = SIMD4<Float>(0.72, 0.74, 0.78, 1)
+
+    /// Whether light edges stand out better than dark ones. Both have the same contrast
+    /// at a relative luminance of about 0.18, as defined by WCAG.
+    private static func isDark(_ rgba: SIMD4<Float>) -> Bool {
+        func linear(_ value: Float) -> Float {
+            value <= 0.04045 ? value / 12.92 : pow((value + 0.055) / 1.055, 2.4)
+        }
+        return 0.2126 * linear(rgba.x) + 0.7152 * linear(rgba.y) + 0.0722 * linear(rgba.z) < 0.18
+    }
+
+    private static func surface(_ part: Part, _ rgba: SIMD4<Float>) -> SCNGeometry {
         let geometry = SCNGeometry(
             sources: [source(part.positions, .vertex), source(part.normals, .normal)],
             elements: [element(part.indices, .triangles, count: part.indices.count / 3)])
-        let rgba = part.color ?? SIMD4(0.72, 0.74, 0.78, 1)
         let material = SCNMaterial()
         material.lightingModel = .lambert
         material.shaderModifiers = [.lightingModel: cameraLight]
@@ -132,9 +137,10 @@ public enum SceneBuilder {
 
     /// Lines lie exactly on the surfaces, so they are drawn a little closer to the camera.
     /// In an orthographic projection this does not move them on the screen.
-    private static func makeEdgeMaterial(shift: Float) -> SCNMaterial {
+    private static func makeEdgeMaterial(_ color: NSColor, shift: Float) -> SCNMaterial {
         let material = SCNMaterial()
         material.lightingModel = .constant
+        material.diffuse.contents = color
         material.shaderModifiers = [.geometry: """
             #pragma arguments
             float edgeShift;

@@ -132,18 +132,20 @@ final class SceneBuilderTests: XCTestCase {
         let m = try StepLoader.load(fixture("assembly"), options: .preview)
         let s = SceneBuilder.makeScene(m, appearance: .light)
         let nodes = try partsNode(s).childNodes
-        func check(_ background: (Double, Double, Double), _ edge: Double) {
+        /// The edges keep their colors: dark on the red plate, light on the blue pins.
+        func check(_ background: (Double, Double, Double)) {
             assertColor(s.background.contents, background)
             for node in nodes {
+                let edge = node.name == "plate" ? 0.15 : 0.85
                 assertColor(node.childNodes[0].geometry?.firstMaterial?.diffuse.contents, (edge, edge, edge))
             }
         }
-        check((0.96, 0.96, 0.97), 0.15)
+        check((0.96, 0.96, 0.97))
         SceneBuilder.apply(.dark, to: s)
-        check((0.13, 0.13, 0.14), 0.85)
+        check((0.13, 0.13, 0.14))
         XCTAssertEqual(try partsNode(s).childNodes, nodes)
         SceneBuilder.apply(.light, to: s)
-        check((0.96, 0.96, 0.97), 0.15)
+        check((0.96, 0.96, 0.97))
     }
 
     func testThumbnailIsNotBlankAndHasTransparentCorner() throws {

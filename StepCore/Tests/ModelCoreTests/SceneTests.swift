@@ -24,6 +24,31 @@ final class SceneTests: XCTestCase {
         XCTAssertEqual(parts[0].childNodes.first?.geometry?.elements.map(\.primitiveCount), [3])
     }
 
+    /// The color of edges follows the part they are drawn on, not the background.
+    func testEdgesContrastWithTheirPart() throws {
+        var model = twoTetrahedra
+        let part = model.parts[0]
+        let cases: [(color: SIMD4<Float>?, edge: Double)] = [
+            ([1, 1, 1, 1], 0.15), (nil, 0.15), ([1, 0, 0, 1], 0.15),
+            ([0, 0, 0, 1], 0.85), ([0.25, 0.25, 0.25, 1], 0.85),
+        ]
+        model.parts = cases.map { item in
+            var copy = part
+            copy.color = item.color
+            return copy
+        }
+        for appearance in [SceneAppearance.light, .dark] {
+            let scene = SceneBuilder.makeScene(model, appearance: .light)
+            SceneBuilder.apply(appearance, to: scene)
+            let parts = try XCTUnwrap(scene.rootNode.childNode(withName: "parts", recursively: false))
+            for (node, item) in zip(parts.childNodes, cases) {
+                let edges = try XCTUnwrap(node.childNodes.first?.geometry?.firstMaterial)
+                let color = try XCTUnwrap((edges.diffuse.contents as? NSColor)?.usingColorSpace(.sRGB))
+                XCTAssertEqual(color.redComponent, item.edge, accuracy: 1e-3, "\(String(describing: item.color))")
+            }
+        }
+    }
+
     func testThumbnailHasRequestedSizeAndShowsModel() throws {
         let size = CGSize(width: 96, height: 64)
         let image = try XCTUnwrap(ThumbnailRenderer.render(twoTetrahedra, size: size, scale: 2))
