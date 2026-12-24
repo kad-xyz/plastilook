@@ -106,7 +106,8 @@ private enum PlasticityLoader {
         } catch let error as PlasticityError {
             switch error {
             case .notPlasticity, .unsupportedContainerVersion: throw ModelError.wrongFormat
-            case .truncated, .corrupt, .limitExceeded: throw ModelError.damaged
+            case .truncated, .corrupt: throw ModelError.damaged
+            case .limitExceeded: throw ModelError.tooLarge
             case .cancelled: throw ModelError.cancelled
             }
         } catch {

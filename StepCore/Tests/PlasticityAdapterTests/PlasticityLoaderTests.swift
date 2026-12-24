@@ -325,7 +325,7 @@ final class PlasticityLoaderTests: XCTestCase {
     /// A file of a few kilobytes with 2^levels occurrences of one cube.
     func testExponentialSceneIsRefusedQuickly() throws {
         // The reader itself refuses the second scene.
-        for (levels, expected) in [(17, ModelError.tooLarge), (20, .damaged)] {
+        for levels in [17, 20] {
             var writer = cube()
             // Node 1 is the cube; each group then holds the previous one and an instance of it.
             writer.nodes = [.init(kind: .group([1 + 2 * levels])), .init(kind: .part(mesh: 0))]
@@ -335,7 +335,7 @@ final class PlasticityLoaderTests: XCTestCase {
                 writer.nodes.append(.init(kind: .group([previous, previous + 1])))
             }
             let start = Date()
-            XCTAssertThrowsError(try load(writer)) { XCTAssertEqual($0 as? ModelError, expected) }
+            XCTAssertThrowsError(try load(writer)) { XCTAssertEqual($0 as? ModelError, .tooLarge) }
             XCTAssertLessThan(Date().timeIntervalSince(start), 10)
         }
     }
