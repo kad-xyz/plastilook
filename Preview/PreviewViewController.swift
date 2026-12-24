@@ -28,7 +28,9 @@ final class PreviewViewController: NSViewController, QLPreviewingController {
     override func viewDidAppear() {
         super.viewDidAppear()
         // The same view may come back without a new request; do not leave it loading forever.
-        if isInterrupted, let url = loadingURL { startLoading(url) }
+        guard isInterrupted, let url = loadingURL else { return }
+        // The format may have been switched off in the meantime.
+        if AppFormats.isSwitchedOff(url) { reset() } else { startLoading(url) }
     }
 
     override func viewDidDisappear() {
@@ -42,10 +44,8 @@ final class PreviewViewController: NSViewController, QLPreviewingController {
     /// Answers at once, so that Quick Look shows our own indicator while the file is read.
     func preparePreviewOfFile(at url: URL, completionHandler handler: @escaping (Error?) -> Void) {
         if AppFormats.isSwitchedOff(url) {
-            // The controller may still be busy with another file.
-            loader.cancel()
-            loadingURL = nil
-            isInterrupted = false
+            // The controller may still be busy with another file, or show it.
+            reset()
             // Quick Look then shows its ordinary panel with the icon, without the text of the error.
             return handler(CocoaError(.featureUnsupported))
         }
@@ -165,6 +165,14 @@ final class PreviewViewController: NSViewController, QLPreviewingController {
         let label = NSTextField(labelWithString: text)
         label.textColor = .secondaryLabelColor
         return label
+    }
+
+    /// Back to an empty view without a file.
+    private func reset() {
+        loader.cancel()
+        loadingURL = nil
+        isInterrupted = false
+        clear()
     }
 
     private func clear() {
