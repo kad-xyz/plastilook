@@ -1,0 +1,69 @@
+import AppKit
+import SceneKit
+import XCTest
+import ModelCore
+
+/// The scene and the thumbnail of a model built by hand, without a file reader.
+/// `SceneBuilderTests` in `StepFormatTests` covers the details on real files.
+final class SceneTests: XCTestCase {
+    func testSceneHasPartsAndCameraNodes() throws {
+        let root = SceneBuilder.makeScene(twoTetrahedra, appearance: .light).rootNode
+        XCTAssertNotNil(root.childNode(withName: "parts", recursively: false))
+        let camera = try XCTUnwrap(root.childNode(withName: "camera", recursively: false))
+        XCTAssertNotNil(camera.camera)
+    }
+
+    func testSceneHasOneGeometryPerPart() throws {
+        let root = SceneBuilder.makeScene(twoTetrahedra, appearance: .light).rootNode
+        let parts = try XCTUnwrap(root.childNode(withName: "parts", recursively: false)).childNodes
+        XCTAssertEqual(parts.map(\.name), ["red", "plain"])
+        XCTAssertEqual(parts.map { $0.geometry?.elements.map(\.primitiveCount) }, [[4], [4]])
+        XCTAssertFalse(try XCTUnwrap(parts[0].geometry) === parts[1].geometry)
+        // Only the first part has edges: three segments of one polyline.
+        XCTAssertEqual(parts.map(\.childNodes.count), [1, 0])
+        XCTAssertEqual(parts[0].childNodes.first?.geometry?.elements.map(\.primitiveCount), [3])
+    }
+
+    func testThumbnailHasRequestedSizeAndShowsModel() throws {
+        let size = CGSize(width: 96, height: 64)
+        let image = try XCTUnwrap(ThumbnailRenderer.render(twoTetrahedra, size: size, scale: 2))
+        XCTAssertEqual(image.width, 192)
+        XCTAssertEqual(image.height, 128)
+
+        let bitmap = NSBitmapImageRep(cgImage: image)
+        XCTAssertEqual(try XCTUnwrap(bitmap.colorAt(x: 0, y: 0)).alphaComponent, 0)
+        var opaque = 0
+        for y in 0..<image.height {
+            for x in 0..<image.width where (bitmap.colorAt(x: x, y: y)?.alphaComponent ?? 0) > 0.9 { opaque += 1 }
+        }
+        XCTAssertGreaterThan(opaque, 500)
+    }
+
+    // MARK: - Helpers
+
+    private var twoTetrahedra: Model {
+        Model(
+            parts: [
+                tetrahedron("red", color: [1, 0, 0, 1], x: 0, edges: [[[0, 0, 0], [10, 0, 0], [0, 10, 0], [0, 0, 10]]]),
+                tetrahedron("plain", color: nil, x: 20, edges: []),
+            ],
+            boundsMin: [0, 0, 0], boundsMax: [30, 10, 10], partCount: 2, isApproximate: false)
+    }
+
+    private func tetrahedron(
+        _ name: String, color: SIMD4<Float>?, x: Float, edges: [[SIMD3<Float>]]
+    ) -> Part {
+        let corners: [SIMD3<Float>] = [[x, 0, 0], [x + 10, 0, 0], [x, 10, 0], [x, 0, 10]]
+        let faces: [([Int], SIMD3<Float>)] = [
+            ([0, 2, 1], [0, 0, -1]), ([0, 1, 3], [0, -1, 0]), ([0, 3, 2], [-1, 0, 0]),
+            ([1, 2, 3], SIMD3(repeating: 1 / Float(3).squareRoot())),
+        ]
+        return Part(
+            name: name,
+            color: color,
+            positions: faces.flatMap { face in face.0.map { corners[$0] } },
+            normals: faces.flatMap { Array(repeating: $0.1, count: 3) },
+            indices: Array(0..<12),
+            edges: edges)
+    }
+}
