@@ -88,6 +88,7 @@ targets:
       - AppTests
       - path: Preview/PreviewLoader.swift
       - path: App/DockSetting.swift
+      - path: Thumbnail/SerialJobs.swift
       - path: StepCore/Tests/StepCoreTests/Fixtures
         type: folder
         buildPhase: resources
