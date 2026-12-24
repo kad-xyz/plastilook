@@ -9,7 +9,7 @@ reads your files.
 
 ## Requirements
 
-- macOS 27 on Apple Silicon
+- An Apple Silicon Mac. Tested on macOS 27; the deployment target is macOS 15
 - Xcode
 - XcodeGen: `brew install xcodegen`
 - An "Apple Development" signing identity in your keychain. Xcode creates one when you add your Apple account
@@ -35,10 +35,15 @@ The app is not opened: the extensions work without it. The last lines it prints 
 Open **System Settings → General → Login Items & Extensions → Quick Look** and enable both StepLook
 extensions. The button in the StepLook window opens these settings.
 
+macOS picks the extension by the type of the file, and on another Mac a third-party app may give `.step` a type of
+its own. If StepLook is not used there, run `mdls -name kMDItemContentType <file>` and add the type it prints to
+`QLSupportedContentTypes` in `Preview/Info.plist` and `Thumbnail/Info.plist`, then install again.
+
 ## The app window
 
-macOS starts the extensions by itself, so StepLook does not have to be running. Its window has no Dock icon and
-no menu bar; turn on **Show in Dock and menu bar** in the window to get both. Closing the window quits the app.
+Open StepLook from the Applications folder to see its window. The extensions do not need it: macOS starts them by
+itself. By default the app appears neither in the Dock nor in the menu bar; turn on **Show in Dock and menu bar**
+in the window to change that. Closing the window quits the app.
 
 After the switch is turned off, the Dock may keep the icon among recent apps for a while, without the dot that
 marks a running app.
@@ -81,6 +86,8 @@ If Finder still shows old icons, run `qlmanage -r && qlmanage -r cache`.
 make uninstall
 ```
 
+The saved language choice stays behind, in the app group container in `~/Library/Group Containers`.
+
 ## Development
 
 | Command | What it does |
@@ -109,9 +116,14 @@ Opening a large file takes time, and nearly all of it goes into reading the STEP
 barely help. Files are read one at a time. If a much smaller file is asked for while a large one is being read,
 the large one gives way and is read again from the start, at most twice.
 
-Files above a size limit are not opened: the preview shows a message, and Finder keeps the ordinary icon.
-Dense models are drawn with a coarser mesh to stay within a triangle limit. Both limits are set in
+Files above a size limit are not opened: 200 MB for the preview, which shows a message, and 6 MB for thumbnails,
+where Finder keeps the ordinary icon while the preview still works.
+
+Dense models are drawn with a coarser mesh. That does not always help, flat faces cannot get coarser: a model that
+still has more than three times `maxTriangles` is refused like a file that is too large. The limits are set in
 `MeshOptions` in `StepCore/Sources/StepCore/Model.swift`.
+
+Only the colors of parts and bodies are read, not those of single faces.
 
 ### Tuned values
 
@@ -119,7 +131,7 @@ Dense models are drawn with a coarser mesh to stay within a triangle limit. Both
 |---|---|---|
 | `relativeDeflection` | 0.001 | 0.005 |
 | `maxTriangles` | 1,500,000 | 200,000 |
-| `maxFileBytes` | 500 MB | 6 MB |
+| `maxFileBytes` | 200 MB | 6 MB |
 
 Measured on real files with the installed extensions, on a laptop running on battery. Preview time is from the
 start of `qlmanage -p` to the model on screen, about 0.45 s of which is the window opening. Thumbnail times above
@@ -137,7 +149,11 @@ start of `qlmanage -p` to the model on screen, about 0.45 s of which is the wind
 | 46.8 MB | 8.8 s | 318 MB | 16 s |
 
 Thumbnails are made at 3 to 8 MB per second, depending on the program that wrote the file. At the slowest rate
-6 MB takes about 2 s, hence the limit. The preview limits did not need a change.
+6 MB takes about 2 s, hence the limit.
+
+The preview limits are not measured. No file above 47 MB was available, so how long a file between that and
+200 MB takes, and how much memory, is unknown. The cut-off at three times `maxTriangles` was only tested with
+small models and lowered limits.
 
 ## OpenCascade
 
