@@ -209,25 +209,35 @@ Opening a large file takes time, and nearly all of it goes into reading the STEP
 barely help. Files are read one at a time. If a much smaller file is asked for while a large one is being read,
 the large one gives way and is read again from the start, at most twice.
 
-Files above a size limit are not opened: 200 MB for the preview, which shows a message, and 6 MB for thumbnails (20 MB
-for 3MF), where Finder keeps the ordinary icon while the preview still works. Of a 3MF file above the limit only the
-saved picture is read.
+The limits differ between the formats. `maxTriangles` is 1,500,000 in the preview and 200,000 in a thumbnail:
 
-Dense models are drawn with a coarser mesh. That does not always help, flat faces cannot get coarser: a model that
-still has more than three times `maxTriangles` is refused like a file that is too large. The limits are set in
-`MeshOptions` in `Core/Sources/ModelCore/Model.swift`.
+| | STEP | Plasticity | 3MF |
+|---|---|---|---|
+| File size, preview | 200 MB | 200 MB | 200 MB |
+| File size, thumbnail | 6 MB | no thumbnails | 20 MB |
+| Triangles | 3 × `maxTriangles` | 3 × `maxTriangles` | 2 × `maxTriangles` |
+| Time for a thumbnail | 30 s | no thumbnails | 5 s |
+
+Above a limit the preview shows a message and Finder keeps the ordinary icon; a preview still works for a file that is
+only too large for a thumbnail. Of a 3MF file above a limit the saved picture is shown, if there is one.
+
+Dense STEP models are drawn with a coarser mesh. That does not always help, flat faces cannot get coarser: a model that
+still has more triangles than the limit is refused like a file that is too large. The common limits are set in
+`MeshOptions` in `Core/Sources/ModelCore/Model.swift`, those of 3MF thumbnails in `ThreeMFReader.swift`.
 
 The meshes of `.plasticity` files are ready-made and are never made coarser. A model may
 have at most three times `maxTriangles` triangles, as many vertices, and 10,000 parts, every copy of a part counted;
 above that the picture saved in the file is shown, if there is one. If all edge lines together have more than
 `maxTriangles` vertices, the model is drawn without them.
 
-The reader has limits of its own: 20 million triangles in the meshes, a million nodes or parts, 16 MB of JSON.
-A file above those, or above 200 MB, gets a message without the saved picture.
+The reader of `.plasticity` files has limits of its own: 20 million triangles in the meshes, a million nodes or parts,
+16 MB of JSON. A file above those, or above 200 MB, gets a message without the saved picture.
 
 A `.3mf` model may have at most twice `maxTriangles` triangles, 3 million in the preview and 400,000 in a thumbnail, as
 many vertices, and 10,000 parts. The meshes are not made coarser; above that the saved picture is shown, if there is
-one. If all edge lines together have more than `maxTriangles` points, the model is drawn without them.
+one. If all edge lines together have more than `maxTriangles` points, the model is drawn without them. Files made to
+be slow are stopped too: a tag may have 1,000 attributes, and a file ten elements, comments or pieces of text for every
+triangle of the limit, at most 20 million. Only XML in UTF-8 and UTF-16 is read, the encodings 3MF allows.
 
 Of STEP files only the colors of parts and bodies are read, not those of single faces.
 
@@ -238,6 +248,7 @@ Of STEP files only the colors of parts and bodies are read, not those of single 
 | `relativeDeflection` | 0.001 | 0.005 |
 | `maxTriangles` | 1,500,000 | 200,000 |
 | `maxFileBytes` | 200 MB | 6 MB, for 3MF 20 MB |
+| `thumbnailTimeLimit` | | none, for 3MF 5 s |
 
 Measured on real files with the installed extensions, on a laptop running on battery. Preview time is from the
 start of `qlmanage -p` to the model on screen, about 0.45 s of which is the window opening. Thumbnail times above
@@ -282,8 +293,8 @@ picture of the window with the model in it. The others were generated:
 | 4.7 MB | 398,000 | | | 2.0 s |
 | 36 MB | 3,000,000 | 7.8 s | 462 MB | none, the file is too large |
 
-The time of a 3MF thumbnail depends on the number of triangles, not on the size of the file: reading stops at the limit
-after about two seconds.
+The time of a 3MF thumbnail depends on the number of triangles, not on the size of the file: for ordinary files reading
+stops at the limit after about two seconds. Whatever else is in a file, the time limit ends it.
 
 STEP thumbnails are made at 3 to 8 MB per second, depending on the program that wrote the file. At the slowest rate
 6 MB takes about 2 s, hence the limit.
