@@ -8,9 +8,13 @@ PREVIEW_ID := local.steplook.app.preview
 THUMB_ID   := local.steplook.app.thumbnail
 LSREGISTER := /System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister
 
-# A uv project that has CadQuery (OCP) installed; needed only by `make fixtures`.
-FIXTURES_ENV ?= $(HOME)/Personal/gridfinity/generator
+# `make fixtures` also needs FIXTURES_ENV: the folder of a uv project with CadQuery installed.
 FIXTURES_DIR := $(CURDIR)/StepCore/Tests/StepCoreTests/Fixtures
+
+# Copies in the build folder shadow the installed app or outlive it.
+UNREGISTER_BUILDS = for app in "$(BUILT_APP)" "$(DEBUG_APP)"; do \
+		if [ -d "$$app" ]; then "$(LSREGISTER)" -u "$$app" || true; fi; \
+	done
 
 .DEFAULT_GOAL := build
 .PHONY: project test build install uninstall fixtures clean quit
@@ -40,31 +44,39 @@ quit:
 
 # Without `-R -trusted` the extensions vanish from pluginkit after the app is replaced.
 # This is enough to register them: the app does not have to be launched.
-# Copies in the build folder are unregistered so that they do not shadow the installed one.
 install: build
 	@test -d "$(BUILT_APP)" || { echo "error: $(BUILT_APP) not found"; exit 1; }
 	@$(MAKE) --no-print-directory quit
 	rm -rf "$(APP)"
 	ditto "$(BUILT_APP)" "$(APP)"
-	-@"$(LSREGISTER)" -u "$(BUILT_APP)"
-	@if [ -d "$(DEBUG_APP)" ]; then "$(LSREGISTER)" -u "$(DEBUG_APP)" || true; fi
+	@$(UNREGISTER_BUILDS)
 	"$(LSREGISTER)" -f -R -trusted "$(APP)"
 	qlmanage -r
 	qlmanage -r cache
 	@sleep 2
-	pluginkit -m -i $(PREVIEW_ID)
-	pluginkit -m -i $(THUMB_ID)
+	@for id in $(PREVIEW_ID) $(THUMB_ID); do \
+		pluginkit -m -i "$$id" | grep -F "$$id" || { \
+			echo "error: $$id is not registered, the extension will not work."; \
+			echo "Run make install again."; \
+			exit 1; }; \
+	done
 
 # `pluginkit -r` takes the paths of the extensions, not their identifiers.
 uninstall: quit
 	@for appex in "$(APP)"/Contents/PlugIns/*.appex "$(APP)"/Contents/Extensions/*.appex; do \
 		if [ -d "$$appex" ]; then pluginkit -r "$$appex" || true; fi; \
 	done
+	@$(UNREGISTER_BUILDS)
 	-@"$(LSREGISTER)" -u "$(APP)"
 	rm -rf "$(APP)"
 	qlmanage -r
 
 fixtures:
+	@test -n "$(FIXTURES_ENV)" || { \
+		echo "error: FIXTURES_ENV is not set."; \
+		echo "Run: make fixtures FIXTURES_ENV=/path/to/a/uv/project/with/cadquery"; \
+		exit 1; }
+	@test -d "$(FIXTURES_ENV)" || { echo "error: $(FIXTURES_ENV) not found"; exit 1; }
 	cd "$(FIXTURES_ENV)" && uv run --no-sync python -I "$(CURDIR)/scripts/make-fixtures.py" "$(FIXTURES_DIR)"
 
 clean:

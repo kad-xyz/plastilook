@@ -1,8 +1,7 @@
 """Generate the STEP fixtures used by the StepCore tests.
 
-Usage:
-    cd ~/Personal/gridfinity/generator
-    uv run --no-sync python -I ~/Personal/tools/steplook/scripts/make-fixtures.py <Fixtures dir>
+Usage, from the repository:
+    make fixtures FIXTURES_ENV=<folder of a uv project with CadQuery installed>
 
 Needs only OCP (shipped with CadQuery). The write time is replaced with a constant,
 so regenerating changes nothing except, at times, the order of the colour records
