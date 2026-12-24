@@ -2,8 +2,8 @@
 public struct UIStrings: Sendable {
     public var wrongFormat, damaged, empty, tooLarge: String
     public var loading: String
-    /// Shown under the picture saved in a file whose geometry is not shown, for whatever reason.
-    public var savedPreviewNote: String
+    /// Shown under the picture saved in a file, see `savedPreviewNote`.
+    public var savedPreviewDamaged, savedPreviewEmpty, savedPreviewTooLarge: String
     /// Millimeters.
     public var unit: String
     public var centimeters, meters, inches: String
@@ -19,7 +19,9 @@ public struct UIStrings: Sendable {
         empty: "No geometry in file",
         tooLarge: "File is too large to preview",
         loading: "Loading model…",
-        savedPreviewNote: "Saved preview image — the model itself could not be shown",
+        savedPreviewDamaged: "Saved preview image — geometry could not be read",
+        savedPreviewEmpty: "Saved preview image — no geometry in file",
+        savedPreviewTooLarge: "Saved preview image — model is too large to draw",
         unit: "mm",
         centimeters: "cm",
         meters: "m",
@@ -40,7 +42,9 @@ public struct UIStrings: Sendable {
         empty: "В файле нет геометрии",
         tooLarge: "Файл слишком большой для предпросмотра",
         loading: "Загрузка модели…",
-        savedPreviewNote: "Сохранённая картинка — саму модель показать не удалось",
+        savedPreviewDamaged: "Сохранённая картинка — геометрию прочитать не удалось",
+        savedPreviewEmpty: "Сохранённая картинка — в файле нет геометрии",
+        savedPreviewTooLarge: "Сохранённая картинка — модель слишком велика для отрисовки",
         unit: "мм",
         centimeters: "см",
         meters: "м",
@@ -54,6 +58,15 @@ public struct UIStrings: Sendable {
         showInDock: "Показывать в Dock и строке меню",
         versionLabel: "Версия"
     )
+
+    /// Why the picture is shown and not the model.
+    public func savedPreviewNote(_ reason: FallbackReason) -> String {
+        switch reason {
+        case .damaged: savedPreviewDamaged
+        case .empty: savedPreviewEmpty
+        case .tooLarge: savedPreviewTooLarge
+        }
+    }
 
     public static func forLanguage(_ language: UILanguage) -> UIStrings {
         switch language {

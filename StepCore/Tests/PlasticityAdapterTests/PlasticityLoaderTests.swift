@@ -150,6 +150,7 @@ final class PlasticityLoaderTests: XCTestCase {
         XCTAssertTrue(model.parts.isEmpty)
         XCTAssertEqual(model.partCount, 0)
         XCTAssertEqual(model.unreadPartCount, 1)
+        XCTAssertEqual(model.fallbackReason, .damaged)
         XCTAssertEqual(model.boundsMin, .zero)
         XCTAssertEqual(model.boundsMax, .zero)
     }
@@ -277,6 +278,35 @@ final class PlasticityLoaderTests: XCTestCase {
         let picture = try load(writer, options: options)
         XCTAssertTrue(picture.parts.isEmpty)
         XCTAssertNotNil(picture.fallbackImage)
+        XCTAssertEqual(picture.fallbackReason, .tooLarge)
+    }
+
+    func testTooManyPartsAreTooLarge() throws {
+        var writer = cube()
+        writer.nodes = [.init(kind: .group(Array(1...10_001))), .init(kind: .part(mesh: 0))]
+        writer.nodes += [Writer.Node](repeating: .init(kind: .instance(of: 1)), count: 10_000)
+        writer.thumbnail = try png()
+        let model = try load(writer)
+        XCTAssertTrue(model.parts.isEmpty)
+        XCTAssertEqual(model.fallbackReason, .tooLarge)
+    }
+
+    /// Nothing is wrong with these files, there is just nothing to draw.
+    func testCurvesOrNothingAreEmpty() throws {
+        for nodes: [Writer.Node] in [
+            [.init(kind: .group([1])), .init(kind: .curve)],
+            [.init(kind: .group([]))],
+            [.init(kind: .group([1])), .init(kind: .part(mesh: 0), isHidden: true)],
+        ] {
+            var writer = cube()
+            writer.nodes = nodes
+            writer.thumbnail = try png()
+            let model = try load(writer)
+            XCTAssertTrue(model.parts.isEmpty)
+            XCTAssertEqual(model.fallbackReason, .empty)
+            XCTAssertEqual(model.unreadPartCount, 0)
+        }
+        XCTAssertNil(try load(cube()).fallbackReason)
     }
 
     /// A file of a few kilobytes with 2^levels occurrences of one cube.

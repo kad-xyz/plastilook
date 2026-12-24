@@ -55,6 +55,16 @@ public enum LengthUnit: Sendable, CaseIterable {
     }
 }
 
+/// Why a model has no parts, only a picture.
+public enum FallbackReason: Sendable {
+    /// The file is fine, but there is nothing to draw in it.
+    case empty
+    /// There is too much to draw.
+    case tooLarge
+    /// Nothing that could be drawn is readable.
+    case damaged
+}
+
 public struct Model: Sendable {
     public var parts: [Part]
     /// Millimeters.
@@ -73,6 +83,8 @@ public struct Model: Sendable {
     public var sourceLine: String?
     /// A picture of the model saved in the file, PNG.
     public var fallbackImage: Data?
+    /// nil when there are parts.
+    public var fallbackReason: FallbackReason?
     /// Parts of the file that could not be read and are missing from `parts`.
     public var unreadPartCount: Int
 
@@ -90,6 +102,7 @@ public struct Model: Sendable {
         initialView: InitialView? = nil,
         sourceLine: String? = nil,
         fallbackImage: Data? = nil,
+        fallbackReason: FallbackReason? = nil,
         unreadPartCount: Int = 0
     ) {
         self.parts = parts
@@ -101,6 +114,7 @@ public struct Model: Sendable {
         self.initialView = initialView
         self.sourceLine = sourceLine
         self.fallbackImage = fallbackImage
+        self.fallbackReason = fallbackReason
         self.unreadPartCount = unreadPartCount
     }
 }

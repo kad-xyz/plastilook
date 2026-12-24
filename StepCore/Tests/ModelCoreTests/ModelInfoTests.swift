@@ -18,10 +18,19 @@ final class ModelInfoTests: XCTestCase {
         XCTAssertEqual(ModelInfo.dimensions(m, .russian), "51.7 × 10 × 0.02 дюйм")
     }
 
-    /// Shown when the geometry is unreadable, too heavy or absent, so it must not name a reason.
     func testSavedPreviewNote() {
-        XCTAssertEqual(UIStrings.english.savedPreviewNote, "Saved preview image — the model itself could not be shown")
-        XCTAssertEqual(UIStrings.russian.savedPreviewNote, "Сохранённая картинка — саму модель показать не удалось")
+        let notes: [(FallbackReason, String, String)] = [
+            (.damaged, "Saved preview image — geometry could not be read",
+             "Сохранённая картинка — геометрию прочитать не удалось"),
+            (.empty, "Saved preview image — no geometry in file",
+             "Сохранённая картинка — в файле нет геометрии"),
+            (.tooLarge, "Saved preview image — model is too large to draw",
+             "Сохранённая картинка — модель слишком велика для отрисовки"),
+        ]
+        for (reason, english, russian) in notes {
+            XCTAssertEqual(UIStrings.english.savedPreviewNote(reason), english)
+            XCTAssertEqual(UIStrings.russian.savedPreviewNote(reason), russian)
+        }
     }
 
     func testDimensionsGroupThousandsAndRoundUp() {

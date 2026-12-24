@@ -62,7 +62,9 @@ private enum PlasticityLoader {
         }
 
         let image = document.thumbnailPNG.flatMap { isPicture($0) ? $0 : nil }
+        var reason: FallbackReason?
         if parts.isEmpty {
+            reason = isTooHeavy ? .tooLarge : unread > 0 ? .damaged : .empty
             guard image != nil else { throw isTooHeavy ? ModelError.tooLarge : .empty }
             (low, high) = (.zero, .zero)
         }
@@ -76,6 +78,7 @@ private enum PlasticityLoader {
             initialView: document.camera.flatMap(initialView),
             sourceLine: document.generator.flatMap(sourceLine),
             fallbackImage: image,
+            fallbackReason: reason,
             unreadPartCount: unread)
     }
 
