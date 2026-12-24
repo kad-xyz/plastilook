@@ -4,7 +4,7 @@
 
 A small Swift package that reads `.plasticity` files, the save format of the
 Plasticity CAD app, into triangle meshes and placed instances. It needs no CAD
-kernel and has no dependencies beyond Foundation and simd. macOS 13 or later.
+kernel and has no dependencies beyond Foundation and simd. macOS 13 or later; tested only on macOS 27 on Apple Silicon.
 
 The layout is described in [FORMAT.md](FORMAT.md). `plasticity_reader.py` is a
 reference reader in Python.
