@@ -11,6 +11,23 @@ final class AppFormatsTests: XCTestCase {
         XCTAssertNil(format("a.stl", "public.standard-tesselated-geometry-format"))
     }
 
+    func testLookupByName() {
+        for name in ["a.stp", "A.STP", "a.step"] {
+            XCTAssertEqual(format(name, nil)?.id, "step", name)
+        }
+        XCTAssertEqual(format("a.plasticity", nil)?.id, "plasticity")
+    }
+
+    /// The system asks an extension only about the types in its Info.plist, and a type that no
+    /// format names is found by the file extension at best.
+    func testExtensionsDeclareTheTypesOfTheRegistry() throws {
+        let formats = AppFormats.registry.formats
+        XCTAssertEqual(try declaredTypes("Preview"), formats.flatMap(\.contentTypes).sorted())
+        XCTAssertEqual(
+            try declaredTypes("Thumbnail"),
+            formats.filter(\.providesThumbnails).flatMap(\.contentTypes).sorted())
+    }
+
     @MainActor
     func testWrongFileIsReportedByItsReader() async throws {
         let url = FileManager.default.temporaryDirectory.appendingPathComponent("\(UUID().uuidString).plasticity")
@@ -27,6 +44,15 @@ final class AppFormatsTests: XCTestCase {
             done.fulfill()
         }
         await fulfillment(of: [done], timeout: 10)
+    }
+
+    /// Read from the source folder: the extensions are not in this bundle.
+    private func declaredTypes(_ folder: String) throws -> [String] {
+        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+        let data = try Data(contentsOf: root.appendingPathComponent("\(folder)/Info.plist"))
+        let plist = try PropertyListSerialization.propertyList(from: data, format: nil) as? [String: Any]
+        let attributes = (plist?["NSExtension"] as? [String: Any])?["NSExtensionAttributes"] as? [String: Any]
+        return try XCTUnwrap(attributes?["QLSupportedContentTypes"] as? [String]).sorted()
     }
 
     private func format(_ name: String, _ contentType: String?) -> ModelFormat? {

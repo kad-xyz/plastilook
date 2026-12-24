@@ -40,6 +40,8 @@ public struct ModelFormat: Sendable, Identifiable {
     }
 }
 
+/// The order of the formats is their priority: if two of them claim a type or an extension, the
+/// first one gets the file.
 public struct FormatRegistry: Sendable {
     public let formats: [ModelFormat]
 
@@ -48,7 +50,8 @@ public struct FormatRegistry: Sendable {
     }
 
     /// Looks for the content type first, then for the extension of the file name: another app may
-    /// have given the extension a type of its own.
+    /// have given the extension a type of its own. Types are compared as identifiers: a type that
+    /// only conforms to a listed one does not match.
     public func format(for url: URL, contentType: String?) -> ModelFormat? {
         if let contentType, let format = formats.first(where: { $0.contentTypes.contains(contentType) }) {
             return format
