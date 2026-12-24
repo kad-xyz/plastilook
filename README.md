@@ -107,7 +107,7 @@ swift scripts/make-icon.swift App/Assets.xcassets/AppIcon.appiconset
 
 Opening a large file takes time, and nearly all of it goes into reading the STEP data; a coarser mesh would
 barely help. Files are read one at a time. If a much smaller file is asked for while a large one is being read,
-the large one gives way and is read again from the start.
+the large one gives way and is read again from the start, at most twice.
 
 Files above a size limit are not opened: the preview shows a message, and Finder keeps the ordinary icon.
 Dense models are drawn with a coarser mesh to stay within a triangle limit. Both limits are set in
