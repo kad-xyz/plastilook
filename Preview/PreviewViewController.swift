@@ -11,7 +11,9 @@ final class PreviewViewController: NSViewController, QLPreviewingController {
     /// The file being loaded; nil once its model or an error is shown.
     private var loadingURL: URL?
     private var isInterrupted = false
-    private var shown: (model: Model, scene: SCNScene)?
+    /// The model has no parts: the scene holds its own copy of them, and Finder keeps controllers
+    /// of files that are no longer shown.
+    private var shown: (bounds: Model, scene: SCNScene)?
 
     // MARK: - View
 
@@ -80,7 +82,9 @@ final class PreviewViewController: NSViewController, QLPreviewingController {
     private func showModel(_ model: Model) {
         let scene = SceneBuilder.makeScene(model, appearance: appearance)
         clear()
-        shown = (model, scene)
+        var bounds = model
+        bounds.parts = []
+        shown = (bounds, scene)
         fitCamera()
 
         let sceneView = ModelView(frame: view.bounds)
@@ -157,7 +161,7 @@ final class PreviewViewController: NSViewController, QLPreviewingController {
     private func fitCamera() {
         guard let shown, view.bounds.height > 0 else { return }
         SceneBuilder.fitCamera(
-            in: shown.scene, to: shown.model, aspect: Double(view.bounds.width / view.bounds.height))
+            in: shown.scene, to: shown.bounds, aspect: Double(view.bounds.width / view.bounds.height))
     }
 }
 
