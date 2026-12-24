@@ -7,3 +7,4 @@ spike/
 vendor/
 .superpowers/
 .DS_Store
+.claude/worktrees/
