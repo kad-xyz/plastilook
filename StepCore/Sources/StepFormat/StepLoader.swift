@@ -15,9 +15,6 @@ public enum StepLoader {
     /// How many times one load may be interrupted. Each time wastes a parse and makes the smaller
     /// file wait for the rest of it, so after two the load is better finished.
     static let maxInterruptions = 2
-    /// Flat faces do not get coarser, and an extension that runs out of memory is killed without
-    /// a message: a mesh this many times over `maxTriangles` is refused.
-    static let maxTriangleExcess = 3
 
     /// Blocks until the model is ready; do not call on the main thread.
     /// `isCancelled` is polled while waiting for other loads, while the file is read and between
@@ -46,7 +43,7 @@ public enum StepLoader {
             isApproximate = true
         }
         guard triangles > 0 else { throw ModelError.empty }
-        if triangles > options.maxTriangles * maxTriangleExcess { throw ModelError.tooLarge }
+        if triangles > options.hardTriangleLimit { throw ModelError.tooLarge }
 
         let parts = try document.parts(isCancelled: isCancelled)
         var low = SIMD3(repeating: Float.infinity), high = -low

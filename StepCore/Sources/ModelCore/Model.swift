@@ -93,6 +93,9 @@ public struct MeshOptions: Sendable {
     /// Above this the mesh is made coarser; a model still far above it is refused.
     public var maxTriangles: Int
     public var maxFileBytes: Int64
+    /// Above this a model is refused. An extension that runs out of memory is killed without
+    /// a message, and not every mesh can be made coarser.
+    public var hardTriangleLimit: Int { maxTriangles * 3 }
 
     public init(relativeDeflection: Double, maxTriangles: Int, maxFileBytes: Int64) {
         self.relativeDeflection = relativeDeflection
