@@ -27,6 +27,12 @@ struct ZipWriter {
         var headerOffset: UInt32?
         /// The extra field of the local header only: the central directory has none.
         var localExtra = Data()
+        /// Only for `isZip64`: the real values are in the extra field there.
+        var size64: UInt64?
+        var compressedSize64: UInt64?
+        var headerOffset64: UInt64?
+        /// Only for `isZip64`: the whole extra field of the central directory.
+        var directoryExtra: Data?
         /// Replaces the whole entry of the central directory, name included.
         var directoryEntry: Data?
     }
@@ -34,6 +40,15 @@ struct ZipWriter {
     /// The number of entries in the end record, instead of the real one.
     var entryCount: UInt16?
     var comment = Data()
+    /// The way lib3mf writes every file: marks instead of all the classic sizes and offsets, and
+    /// the values in the records of Zip64.
+    var isZip64 = false
+    /// What the records of Zip64 say instead of the truth.
+    var entryCount64: UInt64?
+    var directorySize64: UInt64?
+    var directoryOffset64: UInt64?
+    var recordOffset64: UInt64?
+    var volumes: UInt32 = 1
 
     private struct Entry {
         var name: String
@@ -44,9 +59,10 @@ struct ZipWriter {
 
     private var entries: [Entry] = []
 
-    init(entryCount: UInt16? = nil, comment: Data = Data()) {
+    init(entryCount: UInt16? = nil, comment: Data = Data(), isZip64: Bool = false) {
         self.entryCount = entryCount
         self.comment = comment
+        self.isZip64 = isZip64
     }
 
     /// Returns a writer with one more entry.
@@ -65,7 +81,15 @@ struct ZipWriter {
             let overrides = entry.overrides
             let name = overrides.name ?? Array(entry.name.utf8)
             let content = entry.method == .stored ? entry.data : Self.deflate(entry.data)
-            let headerOffset = overrides.headerOffset ?? UInt32(archive.count)
+            let headerOffset = overrides.headerOffset ?? (isZip64 ? .max : UInt32(archive.count))
+            // Size, compressed size, and for the central directory the offset.
+            var sizes = Data()
+            sizes.append(littleEndian: overrides.size64 ?? UInt64(entry.data.count))
+            sizes.append(littleEndian: overrides.compressedSize64 ?? UInt64(content.count))
+            var offset = Data()
+            offset.append(littleEndian: overrides.headerOffset64 ?? UInt64(archive.count))
+            let localExtra = overrides.localExtra + (isZip64 ? Self.zip64Extra(sizes) : Data())
+            let directoryExtra = isZip64 ? overrides.directoryExtra ?? Self.zip64Extra(sizes + offset) : Data()
 
             // The fields that both headers have, in the same order.
             var common = Data()
@@ -73,16 +97,16 @@ struct ZipWriter {
             common.append(littleEndian: overrides.method ?? entry.method.rawValue)
             common.append(littleEndian: UInt32(0))  // time and date
             common.append(littleEndian: overrides.crc ?? Crc32.checksum(entry.data))
-            common.append(littleEndian: overrides.compressedSize ?? UInt32(content.count))
-            common.append(littleEndian: overrides.size ?? UInt32(entry.data.count))
+            common.append(littleEndian: overrides.compressedSize ?? (isZip64 ? .max : UInt32(content.count)))
+            common.append(littleEndian: overrides.size ?? (isZip64 ? .max : UInt32(entry.data.count)))
             common.append(littleEndian: UInt16(name.count))
 
             archive.append(littleEndian: UInt32(0x0403_4B50))
             archive.append(littleEndian: UInt16(20))  // version needed
             archive.append(common)
-            archive.append(littleEndian: UInt16(overrides.localExtra.count))
+            archive.append(littleEndian: UInt16(localExtra.count))
             archive.append(contentsOf: name)
-            archive.append(overrides.localExtra)
+            archive.append(localExtra)
             archive.append(content)
 
             if let replacement = overrides.directoryEntry {
@@ -93,23 +117,54 @@ struct ZipWriter {
             directory.append(littleEndian: UInt16(20))  // version made by
             directory.append(littleEndian: UInt16(20))  // version needed
             directory.append(common)
-            directory.append(Data(count: 12))  // extra, comment, disk, attributes
+            directory.append(littleEndian: UInt16(directoryExtra.count))
+            directory.append(Data(count: 10))  // comment, disk, attributes
             directory.append(littleEndian: headerOffset)
             directory.append(contentsOf: name)
+            directory.append(directoryExtra)
         }
 
-        let directoryOffset = UInt32(archive.count)
-        let count = entryCount ?? UInt16(entries.count)
+        let directoryOffset = isZip64 ? .max : UInt32(archive.count)
+        let count = entryCount ?? (isZip64 ? .max : UInt16(entries.count))
+        let zip64End = isZip64 ? zip64End(directoryOffset: archive.count, directorySize: directory.count) : Data()
         archive.append(directory)
+        archive.append(zip64End)
         archive.append(littleEndian: UInt32(0x0605_4B50))
         archive.append(littleEndian: UInt32(0))  // disks
         archive.append(littleEndian: count)
         archive.append(littleEndian: count)
-        archive.append(littleEndian: UInt32(directory.count))
+        archive.append(littleEndian: isZip64 ? .max : UInt32(directory.count))
         archive.append(littleEndian: directoryOffset)
         archive.append(littleEndian: UInt16(comment.count))
         archive.append(comment)
         return archive
+    }
+
+    /// The extra field 0x0001.
+    private static func zip64Extra(_ values: Data) -> Data {
+        var field = Data()
+        field.append(littleEndian: UInt16(1))
+        field.append(littleEndian: UInt16(values.count))
+        return field + values
+    }
+
+    /// The end record of Zip64 and its locator.
+    private func zip64End(directoryOffset: Int, directorySize: Int) -> Data {
+        var end = Data()
+        end.append(littleEndian: UInt32(0x0606_4B50))
+        end.append(littleEndian: UInt64(44))  // what follows
+        end.append(littleEndian: UInt16(45))  // version made by
+        end.append(littleEndian: UInt16(45))  // version needed
+        end.append(littleEndian: UInt64(0))  // disks
+        for _ in 0..<2 { end.append(littleEndian: entryCount64 ?? UInt64(entries.count)) }
+        end.append(littleEndian: directorySize64 ?? UInt64(directorySize))
+        end.append(littleEndian: directoryOffset64 ?? UInt64(directoryOffset))
+
+        end.append(littleEndian: UInt32(0x0706_4B50))
+        end.append(littleEndian: UInt32(0))  // disk
+        end.append(littleEndian: recordOffset64 ?? UInt64(directoryOffset + directorySize))
+        end.append(littleEndian: volumes)
+        return end
     }
 
     private static func deflate(_ data: Data) -> Data {

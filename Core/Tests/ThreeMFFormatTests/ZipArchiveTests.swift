@@ -232,21 +232,133 @@ final class ZipArchiveTests: XCTestCase {
         try assertUnsupportedEntry(.init(flags: 0x0801))
     }
 
-    func testOtherMethodsAndZip64AreUnsupported() throws {
+    func testOtherMethodsAreUnsupported() throws {
         try assertUnsupportedEntry(.init(method: 14))
-        try assertUnsupportedEntry(.init(size: .max))
-        try assertUnsupportedEntry(.init(compressedSize: .max))
-        try assertUnsupportedEntry(.init(headerOffset: .max))
+    }
 
-        // A Zip64 locator between the central directory and the end record.
+    // MARK: Zip64
+
+    func testReadsZip64() throws {
+        let zeros = Data(count: 3_000_000)
+        for comment in [Data(), Data("comment".utf8)] {
+            var archive = try ZipArchive(data: twoEntries(ZipWriter(comment: comment, isZip64: true)))
+            XCTAssertEqual(archive.entryNames, ["a", "b"])
+            XCTAssertEqual(try archive.read("a"), text)
+            XCTAssertEqual(try archive.read("b"), text)
+        }
+        var archive = try ZipArchive(data: ZipWriter(isZip64: true)
+            .add(name: "empty", data: Data(), method: .stored)
+            .add(name: "zeros", data: zeros)
+            .build())
+        XCTAssertEqual(try archive.read("empty"), Data())
+        XCTAssertEqual(try archive.read("zeros"), zeros)
+    }
+
+    /// Only the values with a mark are in the extra field, and other fields may come before it.
+    func testZip64ExtraFieldHasOnlyTheMarkedValues() throws {
+        let count = UInt64(text.count)
+        // The first entry starts at zero.
+        for (overrides, values) in [
+            (ZipWriter.Overrides(compressedSize: UInt32(count), headerOffset: 0), [count]),
+            (.init(size: UInt32(count), headerOffset: 0), [count]),
+            (.init(compressedSize: UInt32(count), size: UInt32(count)), [0]),
+            (.init(size: UInt32(count)), [count, 0]),
+        ] {
+            var overrides = overrides
+            overrides.directoryExtra = field(0x55, Data(count: 5)) + field(1, words(values))
+            var archive = try ZipArchive(data: ZipWriter(isZip64: true)
+                .add(name: "a", data: text, method: .stored, overrides: overrides)
+                .build())
+            XCTAssertEqual(try archive.read("a"), text)
+        }
+    }
+
+    /// A locator is only looked at when the end record asks for it.
+    func testLocatorWithoutMarksIsIgnored() throws {
         let whole = twoEntries()
-        let locator = Data([0x50, 0x4B, 0x06, 0x07]) + Data(count: 16)
-        XCTAssertThrowsError(try ZipArchive(data: whole.dropLast(22) + locator + whole.suffix(22))) {
-            XCTAssertEqual($0 as? ZipError, .unsupported("zip64"))
+        let locator = Data([0x50, 0x4B, 0x06, 0x07]) + Data(repeating: 0xFF, count: 16)
+        var archive = try ZipArchive(data: whole.dropLast(22) + locator + whole.suffix(22))
+        XCTAssertEqual(try archive.read("a"), text)
+    }
+
+    func testBrokenZip64EndRecord() throws {
+        let whole = twoEntries(ZipWriter(isZip64: true))
+        let size = UInt64(whole.count)
+        for offset in [0, size - 98 + 1, size - 42, size, UInt64(Int.max), 1 << 63, .max] as [UInt64] {
+            var writer = ZipWriter(isZip64: true)
+            writer.recordOffset64 = offset
+            assertCorrupt(try ZipArchive(data: twoEntries(writer)))
+        }
+        for value in [size, UInt64(Int.max), 1 << 63, .max] as [UInt64] {
+            var writer = ZipWriter(isZip64: true)
+            writer.directoryOffset64 = value
+            assertCorrupt(try ZipArchive(data: twoEntries(writer)))
+            writer = ZipWriter(isZip64: true)
+            writer.directorySize64 = value
+            assertCorrupt(try ZipArchive(data: twoEntries(writer)))
+        }
+        // Marks without a locator.
+        assertCorrupt(try ZipArchive(data: whole.dropLast(42) + whole.suffix(22)))
+        for (count, isLimit) in [(1, false), (3, false), (10_001, true), (UInt64(Int.max), true)] as [(UInt64, Bool)] {
+            var writer = ZipWriter(isZip64: true)
+            writer.entryCount64 = count
+            if isLimit {
+                assertLimitExceeded(try ZipArchive(data: twoEntries(writer)))
+            } else {
+                assertCorrupt(try ZipArchive(data: twoEntries(writer)))
+            }
+        }
+        var writer = ZipWriter(isZip64: true)
+        writer.entryCount64 = .max
+        assertCorrupt(try ZipArchive(data: twoEntries(writer)))
+        writer = ZipWriter(isZip64: true)
+        writer.volumes = 2
+        XCTAssertThrowsError(try ZipArchive(data: twoEntries(writer))) {
+            XCTAssertEqual($0 as? ZipError, .unsupported("multiple volumes"))
+        }
+    }
+
+    func testBrokenZip64Entry() throws {
+        let outside = "entry outside the file", bad = "bad zip64 field"
+        let count = UInt64(text.count)
+        for (overrides, reason) in [
+            (ZipWriter.Overrides(headerOffset64: 1_000_000), outside),
+            (.init(headerOffset64: UInt64(Int.max)), outside), (.init(headerOffset64: 1 << 63), bad),
+            (.init(compressedSize64: UInt64(Int.max)), outside), (.init(compressedSize64: .max), bad),
+            (.init(size64: 1 << 63), bad), (.init(size64: .max), bad),
+            (.init(size64: 100_000), "size too large for the compressed data"),
+            (.init(directoryExtra: Data()), bad),
+            // Another field only, one value of three, a length past the end, half a header.
+            (.init(directoryExtra: field(2, words([count, count, 0]))), bad),
+            (.init(directoryExtra: field(1, words([count]))), bad),
+            (.init(directoryExtra: field(1, words([count, count, 0])).dropLast()), bad),
+            (.init(directoryExtra: Data([1, 0, 24])), bad),
+        ] {
+            var archive = try ZipArchive(data: ZipWriter(isZip64: true)
+                .add(name: "a", data: text, overrides: overrides)
+                .add(name: "good", data: text)
+                .build())
+            XCTAssertThrowsError(try archive.read("a")) { XCTAssertEqual($0 as? ZipError, .corrupt(reason)) }
+            XCTAssertEqual(try archive.read("good"), text)
+        }
+        // Refused before anything is allocated: otherwise the content would be found too short.
+        for size in [(512 << 20) + 1, UInt64(Int.max)] as [UInt64] {
+            var archive = try ZipArchive(data: ZipWriter(isZip64: true)
+                .add(name: "a", data: text, overrides: .init(size64: size))
+                .build())
+            assertLimitExceeded(try archive.read("a"))
         }
     }
 
     // MARK: Helpers
+
+    private func field(_ id: UInt8, _ content: Data) -> Data {
+        Data([id, 0, UInt8(content.count), 0]) + content
+    }
+
+    private func words(_ values: [UInt64]) -> Data {
+        values.reduce(into: Data()) { data, value in withUnsafeBytes(of: value.littleEndian) { data.append(contentsOf: $0) } }
+    }
 
     private func twoEntries(_ writer: ZipWriter = ZipWriter()) -> Data {
         writer

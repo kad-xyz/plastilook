@@ -34,6 +34,8 @@ struct ZipArchive: Sendable {
         var compressedSize: Int
         var size: Int
         var headerOffset: Int
+        /// The values that should be in the extra field are not there.
+        var isBroken = false
     }
 
     private let data: Data
@@ -61,9 +63,7 @@ struct ZipArchive: Sendable {
     /// time it is read.
     mutating func read(_ name: String) throws -> Data {
         guard let entry = find(name) else { throw ZipError.missing(name) }
-        if entry.size == Zip.zip64Mark || entry.compressedSize == Zip.zip64Mark || entry.headerOffset == Zip.zip64Mark {
-            throw ZipError.unsupported("zip64")
-        }
+        if entry.isBroken { throw ZipError.corrupt("bad zip64 field") }
         if entry.flags & Zip.encryptedFlag != 0 { throw ZipError.unsupported("encryption") }
         guard entry.method == Zip.stored || entry.method == Zip.deflated else {
             throw ZipError.unsupported("compression method \(entry.method)")
@@ -94,9 +94,10 @@ struct ZipArchive: Sendable {
 
     /// The sizes come from the central directory: the local header may leave them out.
     private func compressedContent(of entry: Entry) throws -> Data {
-        // The values are at most 32 bits wide, so their sums fit in `Int`.
         let start = try data.withUnsafeBytes { (bytes: UnsafeRawBufferPointer) -> Int in
-            guard let signature = bytes.uint32(at: entry.headerOffset),
+            // The values may be as large as `Int` allows: no sums before they are compared.
+            guard entry.headerOffset <= bytes.count,
+                  let signature = bytes.uint32(at: entry.headerOffset),
                   let nameLength = bytes.uint16(at: entry.headerOffset + 26),
                   let extraLength = bytes.uint16(at: entry.headerOffset + 28)
             else { throw ZipError.corrupt("entry outside the file") }
@@ -115,15 +116,20 @@ private enum Zip {
     static let localHeaderSignature = 0x0403_4B50
     static let directoryEntrySignature = 0x0201_4B50
     static let endSignature = 0x0605_4B50
+    static let zip64EndSignature = 0x0606_4B50
     static let zip64LocatorSignature = 0x0706_4B50
 
     static let localHeaderSize = 30
     static let directoryEntrySize = 46
     static let endSize = 22
+    static let zip64EndSize = 56
     static let zip64LocatorSize = 20
     static let maxCommentSize = 0xFFFF
 
+    /// In place of a value that is in a record of Zip64.
     static let zip64Mark = 0xFFFF_FFFF
+    static let zip64CountMark = 0xFFFF
+    static let zip64Field = 1
     static let encryptedFlag = 1
     static let stored = 0
     static let deflated = 8
@@ -137,9 +143,15 @@ private enum Zip {
 // MARK: - Central directory
 
 extension ZipArchive {
-    private static func readDirectory(
-        _ bytes: UnsafeRawBufferPointer, limits: ZipLimits
-    ) throws -> (names: [String], entries: [String: Entry]) {
+    private struct End {
+        /// Where the directory must have ended.
+        var position: Int
+        var count: Int
+        var directorySize: Int
+        var directoryOffset: Int
+    }
+
+    private static func readEnd(_ bytes: UnsafeRawBufferPointer) throws -> End {
         guard let end = findEnd(bytes),
               let disk = bytes.uint16(at: end + 4),
               let directoryDisk = bytes.uint16(at: end + 6),
@@ -149,19 +161,57 @@ extension ZipArchive {
               let directoryOffset = bytes.uint32(at: end + 16)
         else { throw ZipError.notZip }
 
-        if bytes.uint32(at: end - Zip.zip64LocatorSize) == Zip.zip64LocatorSignature
-            || directorySize == Zip.zip64Mark || directoryOffset == Zip.zip64Mark {
-            throw ZipError.unsupported("zip64")
+        let classic = End(
+            position: end, count: count, directorySize: directorySize, directoryOffset: directoryOffset)
+        let locator = end - Zip.zip64LocatorSize
+        if count == Zip.zip64CountMark || directorySize == Zip.zip64Mark || directoryOffset == Zip.zip64Mark,
+           bytes.uint32(at: locator) == Zip.zip64LocatorSignature {
+            return try readZip64End(bytes, locator: locator, classic: classic)
         }
         guard disk == 0, directoryDisk == 0, countOnDisk == count else {
             throw ZipError.unsupported("multiple volumes")
         }
-        guard directoryOffset <= end, directorySize <= end - directoryOffset else {
+        return classic
+    }
+
+    /// Takes only the values that have a mark in the `classic` record.
+    private static func readZip64End(
+        _ bytes: UnsafeRawBufferPointer, locator: Int, classic: End
+    ) throws -> End {
+        guard let volumes = bytes.uint32(at: locator + 16), volumes <= 1 else {
+            throw ZipError.unsupported("multiple volumes")
+        }
+        guard let end = bytes.uint64(at: locator + 8), end <= locator, locator - end >= Zip.zip64EndSize,
+              bytes.uint32(at: end) == Zip.zip64EndSignature,
+              let disk = bytes.uint32(at: end + 16),
+              let directoryDisk = bytes.uint32(at: end + 20),
+              let countOnDisk = bytes.uint64(at: end + 24),
+              let count = bytes.uint64(at: end + 32),
+              let directorySize = bytes.uint64(at: end + 40),
+              let directoryOffset = bytes.uint64(at: end + 48)
+        else { throw ZipError.corrupt("bad zip64 end record") }
+        guard disk == 0, directoryDisk == 0, countOnDisk == count else {
+            throw ZipError.unsupported("multiple volumes")
+        }
+        return End(
+            position: end,
+            count: classic.count == Zip.zip64CountMark ? count : classic.count,
+            directorySize: classic.directorySize == Zip.zip64Mark ? directorySize : classic.directorySize,
+            directoryOffset: classic.directoryOffset == Zip.zip64Mark ? directoryOffset : classic.directoryOffset)
+    }
+
+    private static func readDirectory(
+        _ bytes: UnsafeRawBufferPointer, limits: ZipLimits
+    ) throws -> (names: [String], entries: [String: Entry]) {
+        let end = try readEnd(bytes)
+        guard end.directoryOffset <= end.position, end.directorySize <= end.position - end.directoryOffset else {
             throw ZipError.corrupt("central directory outside the file")
         }
+        let count = end.count
         guard count <= limits.maxEntries else { throw ZipError.limitExceeded("number of entries") }
 
-        let directory = UnsafeRawBufferPointer(rebasing: bytes[directoryOffset..<(directoryOffset + directorySize)])
+        let directory = UnsafeRawBufferPointer(
+            rebasing: bytes[end.directoryOffset..<(end.directoryOffset + end.directorySize)])
         var names: [String] = []
         var entries: [String: Entry] = [:]
         names.reserveCapacity(count)
@@ -216,14 +266,41 @@ extension ZipArchive {
         guard nameLength + extraLength + commentLength <= directory.count - nameStart else {
             throw ZipError.corrupt("truncated central directory")
         }
-        let entry = Entry(
+        var entry = Entry(
             flags: flags, method: method, crc: UInt32(truncatingIfNeeded: crc),
             compressedSize: compressedSize, size: size, headerOffset: headerOffset)
+        let extraStart = nameStart + nameLength
+        entry.isBroken = !readZip64Field(
+            UnsafeRawBufferPointer(rebasing: directory[extraStart..<(extraStart + extraLength)]), into: &entry)
         return (
             UnsafeRawBufferPointer(rebasing: directory[nameStart..<(nameStart + nameLength)]),
             entry,
             nameStart + nameLength + extraLength + commentLength
         )
+    }
+
+    /// Replaces the values of `entry` that have a mark. False if one of them is not in `extra`.
+    private static func readZip64Field(_ extra: UnsafeRawBufferPointer, into entry: inout Entry) -> Bool {
+        // The order is that of the values in the field; those without a mark are left out there.
+        let marked = [\Entry.size, \.compressedSize, \.headerOffset].filter { entry[keyPath: $0] == Zip.zip64Mark }
+        // Some writers fill the extra field with anything, so it is not looked at without need.
+        if marked.isEmpty { return true }
+
+        var position = 0
+        while let id = extra.uint16(at: position), let length = extra.uint16(at: position + 2) {
+            let content = position + 4
+            guard length <= extra.count - content else { return false }
+            if id == Zip.zip64Field {
+                guard marked.count * 8 <= length else { return false }
+                for (i, value) in marked.enumerated() {
+                    guard let number = extra.uint64(at: content + 8 * i) else { return false }
+                    entry[keyPath: value] = number
+                }
+                return true
+            }
+            position = content + length
+        }
+        return false
     }
 
     /// Many writers store UTF-8 without setting the flag for it, so the flag is not looked at.
@@ -321,5 +398,11 @@ private extension UnsafeRawBufferPointer {
     func uint32(at offset: Int) -> Int? {
         guard offset >= 0, count >= 4, offset <= count - 4 else { return nil }
         return Int(UInt32(littleEndian: loadUnaligned(fromByteOffset: offset, as: UInt32.self)))
+    }
+
+    /// Nil if the field is not completely inside the buffer, or does not fit in `Int`.
+    func uint64(at offset: Int) -> Int? {
+        guard offset >= 0, count >= 8, offset <= count - 8 else { return nil }
+        return Int(exactly: UInt64(littleEndian: loadUnaligned(fromByteOffset: offset, as: UInt64.self)))
     }
 }

@@ -119,7 +119,7 @@ struct ThreeMFWriter {
     var plate: Data?
 
     /// The only place that knows `ZipWriter`.
-    func build() -> Data {
+    func build(isZip64: Bool = false) -> Data {
         var files: [(name: String, data: Data, isStored: Bool)] = []
         files.append(("[Content_Types].xml", Data(Self.contentTypes.utf8), false))
         if let rootTarget { files.append(("_rels/.rels", Data(Self.relationships(to: rootTarget).utf8), false)) }
@@ -131,7 +131,7 @@ struct ThreeMFWriter {
         if let thumbnail { files.append(("Metadata/thumbnail.png", thumbnail, true)) }
         if let plate { files.append(("Metadata/plate_1.png", plate, true)) }
 
-        var zip = ZipWriter()
+        var zip = ZipWriter(isZip64: isZip64)
         for file in files {
             zip = zip.add(name: file.name, data: file.data, method: file.isStored ? .stored : .deflated)
         }
