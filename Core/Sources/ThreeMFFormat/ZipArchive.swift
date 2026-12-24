@@ -24,7 +24,7 @@ enum ZipError: Error, Equatable {
 /// nobody asks for does not hide the rest.
 struct ZipArchive: Sendable {
     /// In the order of the central directory: without a leading "/", with "/" for "\", otherwise
-    /// as stored. Folders and entries with unsafe names are left out.
+    /// as stored. Folders and entries with unsafe or very long names are left out.
     private(set) var entryNames: [String] = []
 
     private struct Entry {
@@ -78,6 +78,10 @@ struct ZipArchive: Sendable {
             guard entry.size == entry.compressedSize else { throw ZipError.corrupt("sizes of a stored entry differ") }
             result = content
         } else {
+            // A guard against small archives that ask for gigabytes.
+            guard entry.size <= Zip.maxDeflateRatio * (entry.compressedSize + 1) else {
+                throw ZipError.corrupt("size too large for the compressed data")
+            }
             result = try Self.inflate(content, size: entry.size)
         }
         guard Crc32.checksum(result) == entry.crc else { throw ZipError.corrupt("checksum mismatch") }
@@ -123,6 +127,11 @@ private enum Zip {
     static let encryptedFlag = 1
     static let stored = 0
     static let deflated = 8
+
+    /// A match of 258 bytes takes at least two bits.
+    static let maxDeflateRatio = 1032
+    /// Far more than any real name has; the format allows 65,535 bytes.
+    static let maxNameLength = 4096
 }
 
 // MARK: - Central directory
@@ -161,7 +170,8 @@ extension ZipArchive {
         for _ in 0..<count {
             let (rawName, entry, next) = try readDirectoryEntry(directory, at: position)
             position = next
-            guard let name = normalized(decode(rawName)), name.utf8.last != UInt8(ascii: "/") else { continue }
+            guard rawName.count <= Zip.maxNameLength,
+                  let name = normalized(decode(rawName)), name.utf8.last != UInt8(ascii: "/") else { continue }
             let key = name.lowercased()
             // The first of entries with the same name wins.
             guard entries[key] == nil else { continue }
@@ -218,10 +228,8 @@ extension ZipArchive {
 
     /// Many writers store UTF-8 without setting the flag for it, so the flag is not looked at.
     private static func decode(_ name: UnsafeRawBufferPointer) -> String {
-        String(bytes: name, encoding: .utf8) ?? String(decoding: name.flatMap { byte in
-            // Not UTF-8: read as Latin-1, where a byte is the code of its character.
-            Array(String(UnicodeScalar(byte)).utf8)
-        }, as: UTF8.self)
+        // Any bytes are valid Latin-1.
+        String(bytes: name, encoding: .utf8) ?? String(bytes: name, encoding: .isoLatin1) ?? ""
     }
 
     /// Nil if the name is empty, has a ".." component or a NUL, or is still absolute without its

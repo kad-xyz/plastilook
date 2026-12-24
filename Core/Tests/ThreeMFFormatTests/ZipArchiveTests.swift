@@ -88,6 +88,16 @@ final class ZipArchiveTests: XCTestCase {
         XCTAssertEqual(archive.entryNames, ["a\u{E9}", "деталь"])
     }
 
+    func testVeryLongNameIsLeftOut() throws {
+        let longest = String(repeating: "a", count: 4096)
+        let archive = try ZipArchive(data: ZipWriter()
+            .add(name: longest, data: text)
+            .add(name: longest + "a", data: text)
+            .add(name: "b", data: text)
+            .build())
+        XCTAssertEqual(archive.entryNames, [longest, "b"])
+    }
+
     func testPathTraversalNameIsRejected() throws {
         // The last but one: a combining mark sticks to the separator.
         let names = [
@@ -138,31 +148,48 @@ final class ZipArchiveTests: XCTestCase {
         // Past the end, just before it, and inside but not at a local header.
         let size = UInt32(dataWithGoodEntry(.init(), data: text, method: .deflated).count)
         for offset in [0xFFFF_FFFE, size, size - 4, 1] as [UInt32] {
-            try assertCorruptEntry(.init(headerOffset: offset))
+            try assertCorruptEntry(.init(headerOffset: offset), offset == 1 ? "bad local header" : "entry outside the file")
         }
         // The header is fine, but the content goes past the end.
-        try assertCorruptEntry(.init(compressedSize: 0xFFFF_FFFE))
-        try assertCorruptEntry(.init(compressedSize: size))
+        try assertCorruptEntry(.init(compressedSize: 0xFFFF_FFFE), "entry outside the file")
+        try assertCorruptEntry(.init(compressedSize: size), "entry outside the file")
     }
 
     func testInflatedSizeLargerThanDeclared() throws {
         let bomb = Data(count: 1024 * 1024)
         for size in [0, 1, 100, UInt32(bomb.count - 1)] {
-            try assertCorruptEntry(.init(size: size), data: bomb)
+            // The checksum of what fits is right, so only the size gives the entry away.
+            let crc = Crc32.checksum(bomb.prefix(Int(size)))
+            // One byte too many still fits into the spare one, and the stream ends there.
+            let reason = Int(size) == bomb.count - 1 ? "entry size differs from declared" : "entry larger than declared"
+            try assertCorruptEntry(.init(crc: crc, size: size), reason, data: bomb)
         }
     }
 
+    /// Deflate cannot pack anything that well, so nothing is allocated for it.
+    func testSizeThatDeflateCannotReachIsRefused() throws {
+        // The compressed size is overridden too, to know the limit.
+        try assertCorruptEntry(
+            .init(compressedSize: 5, size: 5 * 1032 + 1033), "size too large for the compressed data")
+        try assertCorruptEntry(.init(compressedSize: 5, size: 5 * 1032 + 1032), "bad deflate stream")
+        // The best real ratio passes.
+        let zeros = Data(count: 32 * 1024 * 1024)
+        var archive = try ZipArchive(data: ZipWriter().add(name: "a", data: zeros).build())
+        XCTAssertEqual(try archive.read("a"), zeros)
+    }
+
     func testSizeSmallerThanDeclared() throws {
-        try assertCorruptEntry(.init(size: UInt32(text.count + 1)))
-        try assertCorruptEntry(.init(size: UInt32(text.count + 1)), method: .stored)
+        let size = UInt32(text.count + 1)
+        try assertCorruptEntry(.init(size: size), "entry size differs from declared")
+        try assertCorruptEntry(.init(size: size), "sizes of a stored entry differ", method: .stored)
         // The stream is cut short.
-        try assertCorruptEntry(.init(compressedSize: 5))
-        try assertCorruptEntry(.init(compressedSize: 0))
+        try assertCorruptEntry(.init(compressedSize: 5), "bad deflate stream")
+        try assertCorruptEntry(.init(compressedSize: 0), "bad deflate stream")
     }
 
     func testCrcMismatch() throws {
-        try assertCorruptEntry(.init(crc: 1))
-        try assertCorruptEntry(.init(crc: 1), method: .stored)
+        try assertCorruptEntry(.init(crc: 1), "checksum mismatch")
+        try assertCorruptEntry(.init(crc: 1), "checksum mismatch", method: .stored)
     }
 
     // MARK: Limits
@@ -228,13 +255,16 @@ final class ZipArchiveTests: XCTestCase {
             .build()
     }
 
-    /// The archive opens, its good entry can be read, and the one with `overrides` is corrupt.
+    /// The archive opens, its good entry can be read, and the one with `overrides` is corrupt for
+    /// this very reason: most broken entries would fail a later check too.
     private func assertCorruptEntry(
-        _ overrides: ZipWriter.Overrides, data: Data? = nil, method: ZipWriter.Method = .deflated,
-        line: UInt = #line
+        _ overrides: ZipWriter.Overrides, _ reason: String, data: Data? = nil,
+        method: ZipWriter.Method = .deflated, line: UInt = #line
     ) throws {
         var archive = try ZipArchive(data: dataWithGoodEntry(overrides, data: data ?? text, method: method))
-        assertCorrupt(try archive.read("a"), line: line)
+        XCTAssertThrowsError(try archive.read("a"), line: line) {
+            XCTAssertEqual($0 as? ZipError, .corrupt(reason), line: line)
+        }
         XCTAssertEqual(try archive.read("good"), text, line: line)
     }
 
