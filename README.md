@@ -243,3 +243,7 @@ STEP files are read by [OpenCascade](https://dev.opencascade.org) 8.0.2 through 
 [OCCTSwift](https://github.com/SecondMouseAU/OCCTSwift) 4.1.0. It is linked statically. Both are licensed under
 LGPL 2.1, OpenCascade with an additional exception. If you distribute a built copy of StepLook, you must meet
 the terms of that license.
+
+## License
+
+StepLook's own code is under the MIT license, see `LICENSE`. The libraries named above keep their own licenses.
