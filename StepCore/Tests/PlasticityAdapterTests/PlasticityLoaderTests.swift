@@ -169,6 +169,61 @@ final class PlasticityLoaderTests: XCTestCase {
         XCTAssertEqual(model.unreadPartCount, 1)
     }
 
+    /// The part is drawn, only something about it or next to it is missing. If the reader rewords
+    /// a reason, this test fails.
+    func testOnlyPartsCountAsUnread() throws {
+        let colored: [Writer.Node] = [.init(kind: .group([1])), .init(kind: .part(mesh: 0), material: 0)]
+        var camera = cube()
+        camera.camera = .init(type: "perspective", translation: [0, 0, 0], rotation: [0, 0, 0, 0], target: [0, 0, 0])
+        var material = cube()
+        material.nodes = colored
+        material.materials = [[1, 1]]
+        var missingMaterial = cube()
+        missingMaterial.nodes = colored
+        var edges = cube()
+        edges.meshes[0].edgeVertices.removeLast()
+        for (name, writer) in [
+            ("camera", camera), ("material", material), ("missing material", missingMaterial), ("edges", edges),
+        ] {
+            let model = try load(writer)
+            XCTAssertEqual(model.partCount, 1, name)
+            XCTAssertEqual(model.unreadPartCount, 0, name)
+        }
+
+        var picture = cube()
+        picture.thumbnail = try png()
+        let output = try picture.build()
+        let thumbnail = try XCTUnwrap(output.thumbnailChunk)
+        // Without the picture, inside it, inside the header of its chunk.
+        for end in [thumbnail.lowerBound, thumbnail.upperBound - 1, thumbnail.lowerBound + 3] {
+            let model = try load(Writer.truncate(output.data, to: end))
+            XCTAssertEqual(model.partCount, 1)
+            XCTAssertEqual(model.unreadPartCount, 0, "\(end - thumbnail.lowerBound)")
+        }
+    }
+
+    /// The truncated chunk itself is not a part, the mesh that was in it is.
+    func testTruncatedMeshesCountOnce() throws {
+        var writer = cube()
+        writer.meshes.append(.cube)
+        writer.nodes = [.init(kind: .group([1, 2])), .init(kind: .part(mesh: 0)), .init(kind: .part(mesh: 1))]
+        let output = try writer.build()
+        let model = try load(Writer.truncate(output.data, to: output.meshEnds[0]))
+        XCTAssertEqual(model.partCount, 1)
+        XCTAssertEqual(model.unreadPartCount, 1)
+    }
+
+    func testUnreadableNodesCountAsUnread() throws {
+        for (key, value) in [("transform", [1, 2] as Any), ("item", 99), ("group", 99), ("empty", 99)] {
+            var writer = cube()
+            writer.nodes = [.init(kind: .group([1, 2])), .init(kind: .part(mesh: 0)), .init(kind: .part(mesh: 0))]
+            writer.replace("nodes", 2, .key(key), with: value)
+            let model = try load(writer)
+            XCTAssertEqual(model.partCount, 1, key)
+            XCTAssertEqual(model.unreadPartCount, 1, key)
+        }
+    }
+
     func testNotPlasticityMapsToModelErrorNotStep() throws {
         assertLoad(Data("ISO-10303-21;\nHEADER;\nENDSEC;\nEND-ISO-10303-21;\n".utf8), throws: .wrongFormat)
         let output = try cube().build()

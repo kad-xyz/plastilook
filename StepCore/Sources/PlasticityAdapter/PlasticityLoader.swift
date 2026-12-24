@@ -42,7 +42,7 @@ private enum PlasticityLoader {
         let instances = document.instances.filter { !document.meshes[$0.meshIndex].indices.isEmpty }
 
         var parts: [Part] = []
-        var unread = document.skipped.count
+        var unread = document.skipped.filter(isMissingPart).count
         var low = SIMD3(repeating: Float.infinity), high = -low
         let isTooHeavy = isTooHeavy(instances, of: document.meshes, maxTriangles: options.hardTriangleLimit)
         if !isTooHeavy {
@@ -102,6 +102,18 @@ private enum PlasticityLoader {
         } catch {
             throw ModelError.damaged
         }
+    }
+
+    /// The reader also lists what costs no part. It tells the kinds apart only by the text, so the
+    /// texts are repeated here; anything unknown counts as a part. The chunks and the header are
+    /// here because the meshes lost with them are listed one by one.
+    private static func isMissingPart(_ skipped: PlasticitySkipped) -> Bool {
+        let harmless = [
+            "the camera is unreadable", "the material is unreadable", "edge lines: ",
+            "the BIN chunk is truncated", "the THMB chunk is truncated", "an unknown chunk is truncated",
+            "the header declares ",
+        ]
+        return !harmless.contains { skipped.reason.hasPrefix($0) }
     }
 
     /// The reader counts each mesh once, but every instance gets its own copy here.
