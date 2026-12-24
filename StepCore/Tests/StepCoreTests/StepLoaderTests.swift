@@ -162,7 +162,7 @@ final class StepLoaderTests: XCTestCase {
 
     func testQueuedLoadIsCancelledWithoutWaiting() throws {
         let url = try garbage()
-        StepLoader.reading.lock()   // another load is reading its file
+        StepLoader.reading.lock(size: 1)   // another load is reading its file
         defer { StepLoader.reading.unlock() }
         let done = expectation(description: "load returned")
         DispatchQueue.global().async {
@@ -197,7 +197,7 @@ final class StepLoaderTests: XCTestCase {
                     XCTAssertNotNil(model)
                     loaded.signal()
                 }
-                queued.wait()
+                XCTAssertEqual(queued.wait(timeout: .now() + 5), .success)
             case 6:
                 // Possible only if the large file is not being read any more.
                 XCTAssertEqual(loaded.wait(timeout: .now() + 2), .success)
@@ -261,15 +261,4 @@ final class StepLoaderTests: XCTestCase {
         XCTAssertEqual(a.y, b.1, accuracy: accuracy, line: line)
         XCTAssertEqual(a.z, b.2, accuracy: accuracy, line: line)
     }
-}
-
-/// OpenCascade may poll from several threads.
-private final class Counter: @unchecked Sendable {
-    private let lock = NSLock()
-    private var count = 0
-
-    var value: Int { lock.withLock { count } }
-
-    @discardableResult
-    func next() -> Int { lock.withLock { count += 1; return count } }
 }

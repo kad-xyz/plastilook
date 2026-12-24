@@ -4,9 +4,16 @@ import simd
 
 public enum StepLoader {
     /// Held while a file is read. The kernel reads one file at a time anyway, but its own lock
-    /// cannot be left before the file has been parsed. Fair, because Quick Look asks for the shown
-    /// file first and then for its neighbors.
+    /// cannot be left before the file has been parsed. Loads take it in the order they asked for it,
+    /// but a large file gives way to a much smaller one, see `takeTurn`.
     static let reading = FairLock()
+
+    /// Seconds without other reads before an interrupted load starts again. Covers the pauses of
+    /// someone who goes through files quickly, and is short next to reading a large file.
+    static let quietPeriod: TimeInterval = 0.3
+    /// How many times one load may be interrupted. Each time wastes a parse and makes the smaller
+    /// file wait for the rest of it, so after two the load is better finished.
+    static let maxInterruptions = 2
 
     /// Blocks until the model is ready; do not call on the main thread.
     /// `isCancelled` is polled while waiting for other loads, while the file is read and between
@@ -52,27 +59,60 @@ public enum StepLoader {
             isApproximate: isApproximate)
     }
 
-    /// Waits for its turn, then reads the file. Starts again if it had to give way to a smaller one:
-    /// Quick Look may show another file without cancelling this one, and Finder always does so.
     private static func open(
         _ url: URL, size: UInt64, isCancelled: @Sendable () -> Bool
     ) throws -> any StepDocument {
-        enum Stop { case cancelled, gaveWay }
+        try takeTurn(on: reading, size: size, isCancelled: isCancelled) { shouldStop in
+            try OCCTBackend().open(url, isCancelled: shouldStop)
+        }
+    }
+
+    private enum Stop { case cancelled, gaveWay }
+
+    /// Waits for its turn, then calls `read`, which throws `StepError.cancelled` when `shouldStop`
+    /// returns true.
+    ///
+    /// Finder does not cancel the load of a file that is no longer shown. Such a load must not hold
+    /// up the files looked at next, so it gives way to a much smaller file. It then waits for
+    /// a quiet period, out of the queue, and starts again.
+    static func takeTurn<Output>(
+        on lock: FairLock,
+        size: UInt64,
+        quietPeriod: TimeInterval = StepLoader.quietPeriod,
+        isCancelled: @Sendable () -> Bool,
+        read: @escaping (_ shouldStop: @Sendable () -> Bool) throws -> Output
+    ) throws -> Output {
+        var interruptions = 0
         while true {
-            guard reading.lock(size: size, unless: isCancelled) else { throw StepError.cancelled }
-            defer { reading.unlock() }
-            if isCancelled() { throw StepError.cancelled }
-            let stop = OSAllocatedUnfairLock<Stop?>(initialState: nil)
+            guard lock.lock(size: size, unless: isCancelled) else { throw StepError.cancelled }
             do {
-                return try OCCTBackend().open(url, isCancelled: {
-                    if stop.withLock({ $0 != nil }) { return true }
-                    guard let reason: Stop = isCancelled() ? .cancelled : reading.shouldGiveWay ? .gaveWay : nil
-                    else { return false }
-                    stop.withLock { $0 = $0 ?? reason }
-                    return true
-                })
-            } catch StepError.cancelled where stop.withLock({ $0 == .gaveWay }) {
-                continue
+                defer { lock.unlock() }
+                if isCancelled() { throw StepError.cancelled }
+                // Giving way before the read wastes nothing, so it is not counted.
+                if !lock.shouldGiveWay {
+                    let mayStop = interruptions < maxInterruptions
+                    let stop = OSAllocatedUnfairLock<Stop?>(initialState: nil)
+                    do {
+                        return try read({
+                            if stop.withLock({ $0 != nil }) { return true }
+                            let reason: Stop
+                            if isCancelled() {
+                                reason = .cancelled
+                            } else if mayStop, lock.shouldGiveWay {
+                                reason = .gaveWay
+                            } else {
+                                return false
+                            }
+                            stop.withLock { $0 = $0 ?? reason }
+                            return true
+                        })
+                    } catch StepError.cancelled where stop.withLock({ $0 == .gaveWay }) {
+                        interruptions += 1
+                    }
+                }
+            }
+            guard lock.waitUntilIdle(for: quietPeriod, unless: isCancelled) else {
+                throw StepError.cancelled
             }
         }
     }
