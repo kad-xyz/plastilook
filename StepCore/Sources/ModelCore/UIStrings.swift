@@ -26,7 +26,7 @@ public struct UIStrings: Sendable {
         inches: "in",
         partsLabel: "Parts",
         trianglesLabel: "Triangles",
-        unreadParts: "%d parts could not be read",
+        unreadParts: "Parts not read: %d",
         groupingSeparator: ",",
         appHint: "To preview STEP and Plasticity files with Space, enable both StepLook extensions in System Settings → General → Login Items & Extensions → Quick Look.",
         openSettings: "Open Settings",

@@ -294,9 +294,12 @@ final class PlasticityLoaderTests: XCTestCase {
         ])
         model.unreadPartCount = 2
         XCTAssertEqual(ModelInfo.lines(model), [
-            "1,000 × 1,000 × 1,000 mm", "Parts: 1", "Triangles: 12", "2 parts could not be read", "Plasticity 26.2.10",
+            "1,000 × 1,000 × 1,000 mm", "Parts: 1", "Triangles: 12", "Parts not read: 2", "Plasticity 26.2.10",
         ])
         XCTAssertEqual(ModelInfo.lines(model, .russian)[3], "Не прочитано деталей: 2")
+        model.unreadPartCount = 1
+        XCTAssertEqual(ModelInfo.lines(model)[3], "Parts not read: 1")
+        XCTAssertEqual(ModelInfo.lines(model, .russian)[3], "Не прочитано деталей: 1")
     }
 
     func testSourceLineIsOneShortLine() throws {
