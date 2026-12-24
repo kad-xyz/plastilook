@@ -1,0 +1,15 @@
+{
+  "originHash" : "2f49db07cf202650a477fe67a58b683c492df8d51f7e300cccb2465a7dd1c762",
+  "pins" : [
+    {
+      "identity" : "occtswift",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/SecondMouseAU/OCCTSwift",
+      "state" : {
+        "revision" : "e3736ba74d8e32d1d1d45a8fa0dd51b4d39f7c2a",
+        "version" : "4.1.0"
+      }
+    }
+  ],
+  "version" : 3
+}

@@ -7,8 +7,14 @@ let package = Package(
     products: [
         .library(name: "StepCore", targets: ["StepCore"]),
     ],
+    dependencies: [
+        .package(url: "https://github.com/SecondMouseAU/OCCTSwift", exact: "4.1.0"),
+    ],
     targets: [
-        .target(name: "StepCore"),
+        .target(
+            name: "StepCore",
+            dependencies: [.product(name: "OCCTSwift", package: "OCCTSwift")]
+        ),
         .testTarget(
             name: "StepCoreTests",
             dependencies: ["StepCore"],

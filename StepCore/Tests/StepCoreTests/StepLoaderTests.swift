@@ -1,0 +1,210 @@
+import XCTest
+import simd
+@testable import StepCore
+
+final class StepLoaderTests: XCTestCase {
+    func testBox() throws {
+        let m = try StepLoader.load(fixture("box"), options: .preview)
+        XCTAssertEqual(m.partCount, 1)
+        XCTAssertEqual(m.triangleCount, 12)
+        assertBounds(m, min: (0, 0, 0), max: (10, 20, 30), accuracy: 0.01)
+        XCTAssertNil(m.parts[0].color)
+        XCTAssertEqual(m.parts[0].edges.count, 12)
+        // The product in the file is called "box 1": OpenCascade's writer adds the number.
+        XCTAssertEqual(m.parts[0].name, "box 1")
+        XCTAssertFalse(m.isApproximate)
+    }
+
+    func testAssemblyInstancesColorsTransforms() throws {
+        let m = try StepLoader.load(fixture("assembly"), options: .preview)
+        XCTAssertEqual(m.partCount, 4)
+        XCTAssertEqual(m.parts.filter { $0.name == "pin" }.count, 3)
+        assertColor(m.parts.first { $0.name == "plate" }!.color, (1, 0, 0))
+        assertColor(m.parts.first { $0.name == "pin" }!.color, (0, 0, 1))
+        assertBounds(m, min: (0, 0, 0), max: (40, 30, 25), accuracy: 0.05)
+    }
+
+    func testInchFileReportsMillimetres() throws {
+        let m = try StepLoader.load(fixture("inch"), options: .preview)
+        assertBounds(m, min: (0, 0, 0), max: (25.4, 25.4, 25.4), accuracy: 0.01)
+    }
+
+    func testSurfaceOnlyFileLoads() throws {
+        let m = try StepLoader.load(fixture("surface"), options: .preview)
+        XCTAssertEqual(m.triangleCount, 2)
+    }
+
+    /// `multi` has two orange boxes, a grey box and a loose uncoloured face, and occurs twice.
+    func testBodiesAreGroupedByColor() throws {
+        let m = try StepLoader.load(fixture("bodies"), options: .preview)
+        XCTAssertEqual(m.partCount, 3)
+        let multi = m.parts.filter { $0.name == "multi" }
+        XCTAssertEqual(multi.map { $0.indices.count / 3 }, [24, 12, 2, 24, 12, 2])
+        XCTAssertEqual(multi.map(\.edges.count), [24, 12, 4, 24, 12, 4])
+        assertColor(multi[0].color, (1, 0.5, 0))
+        assertColor(multi[1].color, (0.5, 0.5, 0.5))
+        XCTAssertNil(multi[2].color)
+        // The second occurrence is turned 90 degrees about Z and moved by 100 along X.
+        assertExtent(multi[4].positions, min: (90, 40, 0), max: (100, 50, 10))
+        assertExtent(multi[4].edges.flatMap { $0 }, min: (90, 40, 0), max: (100, 50, 10))
+    }
+
+    func testColorIsInheritedFromAssembly() throws {
+        let m = try StepLoader.load(fixture("bodies"), options: .preview)
+        let plain = try XCTUnwrap(m.parts.first { $0.name == "plain" })
+        assertColor(plain.color, (0, 1, 0))
+        assertExtent(plain.positions, min: (0, 100, 20), max: (10, 110, 30))
+    }
+
+    /// Normals are unit, agree with the winding and point out of the boxes.
+    func testNormalsPointOutward() throws {
+        for name in ["box", "bodies"] {
+            let m = try StepLoader.load(fixture(name), options: .preview)
+            for part in m.parts where part.indices.count == 36 {
+                XCTAssertEqual(part.normals.count, part.positions.count)
+                let center = part.positions.reduce(.zero, +) / Float(part.positions.count)
+                for t in stride(from: 0, to: part.indices.count, by: 3) {
+                    let i = part.indices[t..<t + 3].map(Int.init)
+                    let (a, b, c) = (part.positions[i[0]], part.positions[i[1]], part.positions[i[2]])
+                    let flat = simd_normalize(simd_cross(b - a, c - a))
+                    XCTAssertGreaterThan(simd_dot(flat, (a + b + c) / 3 - center), 0)
+                    for k in i { XCTAssertEqual(simd_dot(part.normals[k], flat), 1, accuracy: 1e-4) }
+                }
+            }
+        }
+    }
+
+    func testUnnamedPartsAreNamedAfterFile() throws {
+        let one = try edited("box", as: "Bracket.step") {
+            $0.replacingOccurrences(of: "'box 1'", with: "''")
+        }
+        XCTAssertEqual(try StepLoader.load(one, options: .preview).parts.map(\.name), ["Bracket"])
+        let many = try edited("assembly", as: "Rack.step") {
+            $0.replacingOccurrences(of: "'pin'", with: "''")
+        }
+        XCTAssertEqual(
+            Set(try StepLoader.load(many, options: .preview).parts.map(\.name)),
+            ["plate", "Rack #1", "Rack #2", "Rack #3"])
+    }
+
+    func testErrors() {
+        XCTAssertThrowsError(try StepLoader.load(fixture("empty"), options: .preview)) { XCTAssertEqual($0 as? StepError, .empty) }
+        XCTAssertThrowsError(try StepLoader.load(fixture("notstep"), options: .preview)) { XCTAssertEqual($0 as? StepError, .notStep) }
+        XCTAssertThrowsError(try StepLoader.load(fixture("truncated"), options: .preview)) { XCTAssertEqual($0 as? StepError, .damaged) }
+        var o = MeshOptions.preview; o.maxFileBytes = 10
+        XCTAssertThrowsError(try StepLoader.load(fixture("box"), options: o)) { XCTAssertEqual($0 as? StepError, .tooLarge) }
+        // Size is checked before the content.
+        o.maxFileBytes = 1
+        XCTAssertThrowsError(try StepLoader.load(fixture("notstep"), options: o)) { XCTAssertEqual($0 as? StepError, .tooLarge) }
+        let missing = fixture("box").deletingLastPathComponent().appendingPathComponent("missing.step")
+        XCTAssertThrowsError(try StepLoader.load(missing, options: .preview)) { XCTAssertEqual($0 as? StepError, .damaged) }
+    }
+
+    /// Cut between two records: the rest of the file is well-formed.
+    func testFileCutAtRecordBoundaryIsDamaged() throws {
+        let url = try edited("assembly", as: "cut.step") { text in
+            String(text[..<text.range(of: "\n#524 ")!.lowerBound]) + "\n"
+        }
+        XCTAssertThrowsError(try StepLoader.load(url, options: .preview)) { XCTAssertEqual($0 as? StepError, .damaged) }
+    }
+
+    func testUnreadableContentIsDamaged() throws {
+        let url = try edited("box", as: "garbage.step") { _ in "ISO-10303-21;\ngarbage\nEND-ISO-10303-21;\n" }
+        XCTAssertThrowsError(try StepLoader.load(url, options: .preview)) { XCTAssertEqual($0 as? StepError, .damaged) }
+    }
+
+    func testFileWithoutGeometryIsEmpty() throws {
+        let url = try edited("box", as: "nogeometry.step") { text in
+            let data = text.range(of: "DATA;\n")!.upperBound
+            return text[..<data] + "#1 = CARTESIAN_POINT('',(0.,0.,0.));\nENDSEC;\nEND-ISO-10303-21;\n"
+        }
+        XCTAssertThrowsError(try StepLoader.load(url, options: .preview)) { XCTAssertEqual($0 as? StepError, .empty) }
+    }
+
+    func testTriangleCapCoarsens() throws {
+        let full = try StepLoader.load(fixture("assembly"), options: .preview)
+        var o = MeshOptions.preview; o.maxTriangles = 40          // у трёх цилиндров больше
+        let m = try StepLoader.load(fixture("assembly"), options: o)
+        XCTAssertTrue(m.isApproximate)
+        XCTAssertLessThan(m.triangleCount, full.triangleCount)
+    }
+
+    func testCancelled() {
+        XCTAssertThrowsError(try StepLoader.load(fixture("assembly"), options: .preview, isCancelled: { true })) { XCTAssertEqual($0 as? StepError, .cancelled) }
+    }
+
+    /// `open` has no checks of its own: only OpenCascade can notice the cancellation here.
+    func testCancelInterruptsReading() {
+        XCTAssertThrowsError(try OCCTBackend().open(fixture("assembly"), isCancelled: { true })) { XCTAssertEqual($0 as? StepError, .cancelled) }
+    }
+
+    /// Whichever poll answers "cancel", the load stops and reports it.
+    func testCancelAtAnyMoment() throws {
+        let polls = Counter()
+        _ = try StepLoader.load(fixture("assembly"), options: .preview, isCancelled: { polls.next(); return false })
+        let total = polls.value
+        XCTAssertGreaterThan(total, 4)
+        for stop in 1...total {
+            let n = Counter()
+            XCTAssertThrowsError(try StepLoader.load(fixture("assembly"), options: .preview, isCancelled: { n.next() == stop }), "poll \(stop) of \(total)") { XCTAssertEqual($0 as? StepError, .cancelled) }
+        }
+    }
+
+    func testCyrillicPathLoads() throws {
+        let dst = try edited("box", as: "Деталь v2.stp") { $0 }
+        XCTAssertEqual(try StepLoader.load(dst, options: .preview).partCount, 1)
+    }
+
+    // MARK: - Helpers
+
+    private func fixture(_ name: String) -> URL {
+        Bundle.module.url(forResource: name, withExtension: "step", subdirectory: "Fixtures")!
+    }
+
+    /// A changed copy of a fixture in a temporary folder with a Cyrillic name.
+    private func edited(_ name: String, as file: String, _ change: (String) -> String) throws -> URL {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("Модели проба \(UUID())")
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        addTeardownBlock { try? FileManager.default.removeItem(at: dir) }
+        let url = dir.appendingPathComponent(file)
+        try change(String(contentsOf: fixture(name), encoding: .utf8)).write(to: url, atomically: true, encoding: .utf8)
+        return url
+    }
+
+    private typealias Triple = (Double, Double, Double)
+
+    private func assertBounds(_ m: Model, min: Triple, max: Triple, accuracy: Double, line: UInt = #line) {
+        assertEqual(m.boundsMin, min, accuracy, line)
+        assertEqual(m.boundsMax, max, accuracy, line)
+    }
+
+    private func assertExtent(_ points: [SIMD3<Float>], min: Triple, max: Triple, line: UInt = #line) {
+        let lo = points.reduce(SIMD3(repeating: .infinity)) { simd_min($0, $1) }
+        let hi = points.reduce(SIMD3(repeating: -.infinity)) { simd_max($0, $1) }
+        assertEqual(SIMD3<Double>(lo), min, 0.01, line)
+        assertEqual(SIMD3<Double>(hi), max, 0.01, line)
+    }
+
+    private func assertColor(_ color: SIMD4<Float>?, _ rgb: Triple, line: UInt = #line) {
+        guard let color else { return XCTFail("no color", line: line) }
+        assertEqual(SIMD3(Double(color.x), Double(color.y), Double(color.z)), rgb, 0.01, line)
+        XCTAssertEqual(color.w, 1, line: line)
+    }
+
+    private func assertEqual(_ a: SIMD3<Double>, _ b: Triple, _ accuracy: Double, _ line: UInt) {
+        XCTAssertEqual(a.x, b.0, accuracy: accuracy, line: line)
+        XCTAssertEqual(a.y, b.1, accuracy: accuracy, line: line)
+        XCTAssertEqual(a.z, b.2, accuracy: accuracy, line: line)
+    }
+}
+
+/// OpenCascade may poll from several threads.
+private final class Counter: @unchecked Sendable {
+    private let lock = NSLock()
+    private var count = 0
+
+    var value: Int { lock.withLock { count } }
+
+    @discardableResult
+    func next() -> Int { lock.withLock { count += 1; return count } }
+}
