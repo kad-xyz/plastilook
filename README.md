@@ -37,6 +37,12 @@ tools/
   steplook/
 ```
 
+```sh
+git clone https://github.com/kad-xyz/plasticity-format.git
+git clone https://github.com/kad-xyz/steplook.git
+cd steplook
+```
+
 ## Install
 
 ```sh
