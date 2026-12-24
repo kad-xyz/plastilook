@@ -100,10 +100,22 @@ The preview draws the meshes saved in the file, in the colors of the materials, 
 the saved camera. The badge also names the version of Plasticity that wrote the file, and the dimensions are in the
 units of the document if those are mm, cm, m or inches, otherwise in mm.
 
-- If some parts cannot be read, the rest is shown and the badge says how many are missing.
-- If nothing can be drawn, the preview shows the picture saved in the file, with a note.
+- If some parts cannot be read, the rest is shown and the badge says how many were not read.
+- If nothing can be drawn, the preview shows the picture saved in the file and says why: the geometry cannot be read,
+  there is none, or there is too much of it.
 - Only the base color of a material is used: no transparency, no textures.
 - The saved meshes can be coarser than what Plasticity draws, so round parts may look faceted.
+
+## Turn a format off
+
+The StepLook window has a switch for every format. A format that is off gets neither previews nor thumbnails from
+StepLook; Quick Look then shows its ordinary panel with the icon. The thumbnails of `.plasticity` files are not
+affected, they come from Plasticity. A switch works from the next request on, nothing has to be reinstalled.
+
+- Finder keeps the icons it has already drawn, in both directions, until the file changes. Neither `qlmanage -r cache`
+  nor restarting Finder helps; new files get the right icon at once.
+- If another app also previews the type, Quick Look does not pass the file on to it when StepLook declines. Turn the
+  StepLook preview off in System Settings for that.
 
 ## Uninstall
 
@@ -111,7 +123,7 @@ units of the document if those are mm, cm, m or inches, otherwise in mm.
 make uninstall
 ```
 
-The saved language choice stays behind, in the app group container in `~/Library/Group Containers`.
+The saved language and format choices stay behind, in the app group container in `~/Library/Group Containers`.
 
 ## Development
 
@@ -155,7 +167,8 @@ still has more than three times `maxTriangles` is refused like a file that is to
 `MeshOptions` in `StepCore/Sources/ModelCore/Model.swift`.
 
 The meshes of `.plasticity` files are ready-made and are never made coarser. The same hard limit applies, and
-there may be at most 10,000 parts; above that the picture saved in the file is shown, if there is one.
+there may be at most 10,000 parts; above that the picture saved in the file is shown, if there is one. If all edge
+lines together have more than `maxTriangles` vertices, the model is drawn without them.
 
 Only the colors of parts and bodies are read, not those of single faces.
 

@@ -12,6 +12,8 @@ public struct UIStrings: Sendable {
     public var unreadParts: String
     public var groupingSeparator: String
     public var appHint, openSettings, showInDock, versionLabel: String
+    /// Above the switches of the formats, and below them.
+    public var formatsTitle, formatsHint: String
 
     public static let english = UIStrings(
         wrongFormat: "Not a valid file of this type",
@@ -33,7 +35,9 @@ public struct UIStrings: Sendable {
         appHint: "To preview STEP and Plasticity files with Space, enable both StepLook extensions in System Settings → General → Login Items & Extensions → Quick Look.",
         openSettings: "Open Settings",
         showInDock: "Show in Dock and menu bar",
-        versionLabel: "Version"
+        versionLabel: "Version",
+        formatsTitle: "Formats",
+        formatsHint: "Finder may keep icons it has already drawn for a while."
     )
 
     public static let russian = UIStrings(
@@ -56,7 +60,9 @@ public struct UIStrings: Sendable {
         appHint: "Чтобы файлы STEP и Plasticity открывались по пробелу, включите оба расширения StepLook: Системные настройки → Основные → Объекты входа и расширения → Quick Look.",
         openSettings: "Открыть настройки",
         showInDock: "Показывать в Dock и строке меню",
-        versionLabel: "Версия"
+        versionLabel: "Версия",
+        formatsTitle: "Форматы",
+        formatsHint: "Уже показанные значки Finder может обновить не сразу."
     )
 
     /// Why the picture is shown and not the model.

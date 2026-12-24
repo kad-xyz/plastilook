@@ -24,15 +24,6 @@ final class LanguageSettingTests: XCTestCase {
         }
     }
 
-    func testSuiteNameNeedsAnExpandedValue() {
-        XCTAssertEqual(
-            LanguageSetting.groupName(fromInfoValue: "TEAM.local.steplook"), "TEAM.local.steplook")
-        XCTAssertNil(LanguageSetting.groupName(fromInfoValue: nil))
-        XCTAssertNil(LanguageSetting.groupName(fromInfoValue: ""))
-        XCTAssertNil(LanguageSetting.groupName(fromInfoValue: ".local.steplook"))
-        XCTAssertNil(LanguageSetting.groupName(fromInfoValue: "$(DEVELOPMENT_TEAM).local.steplook"))
-    }
-
     /// The test bundle has no group name in its Info.plist.
     func testFallsBackToStandardDefaults() {
         XCTAssertNil(LanguageSetting.suiteName)

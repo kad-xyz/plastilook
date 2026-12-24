@@ -41,6 +41,14 @@ final class PreviewViewController: NSViewController, QLPreviewingController {
 
     /// Answers at once, so that Quick Look shows our own indicator while the file is read.
     func preparePreviewOfFile(at url: URL, completionHandler handler: @escaping (Error?) -> Void) {
+        if AppFormats.isSwitchedOff(url) {
+            // The controller may still be busy with another file.
+            loader.cancel()
+            loadingURL = nil
+            isInterrupted = false
+            // Quick Look then shows its ordinary panel with the icon, without the text of the error.
+            return handler(CocoaError(.featureUnsupported))
+        }
         strings = .forLanguage(LanguageSetting.current())
         startLoading(url)
         handler(nil)

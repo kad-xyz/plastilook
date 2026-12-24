@@ -15,26 +15,23 @@ final class ThumbnailProvider: QLThumbnailProvider {
         _ handler: @escaping (QLThumbnailReply?, (any Error)?) -> Void
     ) {
         let url = request.fileURL
+        // Without a reply and an error Finder keeps the default icon.
+        guard let format = AppFormats.thumbnailFormat(for: url) else { return handler(nil, nil) }
         let size = request.maximumSize
         let scale = request.scale
         let completion = ReplyHandler(handler: handler)
         Self.jobs.submit { isAbandoned in
-            Self.image(of: url, size: size, scale: scale, isCancelled: isAbandoned)
+            Self.image(of: url, format, size: size, scale: scale, isCancelled: isAbandoned)
         } completion: { image in
-            // Without a reply and an error Finder keeps the default icon.
             completion.handler(image.map { Self.reply(with: $0, size: size) }, nil)
         }
     }
 
     private static func image(
-        of url: URL, size: CGSize, scale: CGFloat, isCancelled: @Sendable () -> Bool
+        of url: URL, _ format: ModelFormat, size: CGSize, scale: CGFloat, isCancelled: @Sendable () -> Bool
     ) -> CGImage? {
         guard size.width > 0, size.height > 0, scale > 0 else { return nil }
         do {
-            // The system chooses the extension by the type of the file, so this should not happen.
-            guard let format = AppFormats.registry.format(for: url), format.providesThumbnails else {
-                throw ModelError.wrongFormat
-            }
             let model = try format.reader.load(url, options: .thumbnail, isCancelled: isCancelled)
             if isCancelled() { throw ModelError.cancelled }
             guard let image = ThumbnailRenderer.render(model, size: size, scale: scale) else {

@@ -44,6 +44,9 @@ struct ContentView: View {
             .keyboardShortcut(.defaultAction)
             .padding(.top, 16)
 
+            FormatsView(strings: strings)
+                .padding(.top, 20)
+
             Toggle(isOn: $showInDock) {
                 Text(verbatim: strings.showInDock)
             }
@@ -68,15 +71,16 @@ struct ContentView: View {
                 LanguageSetting.set(new)
             }
 
-            Spacer(minLength: 8)
-
             Text(verbatim: "\(strings.versionLabel) \(version)")
                 .font(.caption)
                 .foregroundStyle(.tertiary)
+                .padding(.top, 16)
         }
         .padding(.horizontal, 40)
         .padding(.vertical, 20)
-        .frame(width: 460, height: 372)
+        .frame(width: 460)
+        // The height follows the texts, which differ in length between the languages.
+        .fixedSize(horizontal: false, vertical: true)
     }
 }
 

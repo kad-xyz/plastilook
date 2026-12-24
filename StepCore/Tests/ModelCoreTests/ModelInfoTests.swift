@@ -69,6 +69,13 @@ final class ModelInfoTests: XCTestCase {
         XCTAssertEqual(ModelError.cancelled.message(), "")
     }
 
+    func testFormatStrings() {
+        XCTAssertEqual(UIStrings.english.formatsTitle, "Formats")
+        XCTAssertEqual(UIStrings.russian.formatsTitle, "Форматы")
+        XCTAssertEqual(UIStrings.english.formatsHint, "Finder may keep icons it has already drawn for a while.")
+        XCTAssertEqual(UIStrings.russian.formatsHint, "Уже показанные значки Finder может обновить не сразу.")
+    }
+
     func testShowInDockString() {
         XCTAssertEqual(UIStrings.english.showInDock, "Show in Dock and menu bar")
     }
