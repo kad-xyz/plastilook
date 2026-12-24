@@ -111,6 +111,11 @@ camera from the file and compared with the `THMB` image.
 - **Mirrored instances** (negative determinant) exist: 34 of 123 and 12 of 35
   in two models. Without them the overlap falls from 97 to 81 % and from 98 to
   84 %.
+- **Colors** cannot be compared with most thumbnails: they were saved with a shading
+  that ignores materials. Drawn with the materials, the models look plausible, no more
+  can be said.
+- **Curves** without `lods` leave no visible gap: one file has such an item, and
+  the parts drawn are those of the thumbnail.
 - **Hidden parts** are absent from the thumbnail. Drawing them breaks the match.
 - **Material of an instance**: whenever an instance node has a material, its
   source part has the same one. Groups and instances of groups never have one.

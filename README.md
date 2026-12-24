@@ -70,10 +70,18 @@ Good to know when drawing:
   the winding of the triangles.
 - A normal that is not finite in the file is returned as zero.
 
+## Verified
+
+On 15 real files written by Plasticity 26.1.3, 26.2.4 and 26.2.10 (several are saves
+of one model) the package and the Python reference give the same parts, triangles and
+dimensions, and nothing is skipped. Six of them, 0.2 to 18.5 MB, were also drawn from
+the output of the package in an interactive viewer and compared by eye with the picture
+Plasticity saved: the same parts from the same direction, mirrored instances included.
+Details are in [FORMAT.md](FORMAT.md).
+
 ## Not verified
 
-What was checked on real files is listed in [FORMAT.md](FORMAT.md). Not checked or
-not conclusive:
+Not checked or not conclusive:
 
 - 32-bit indices, and primitives with 65 536 or more vertices. The declared type
   of the indices is used; without one, `uint32` is assumed from 65 536 vertices on.
