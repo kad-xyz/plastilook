@@ -210,6 +210,31 @@ final class StepLoaderTests: XCTestCase {
         XCTAssertEqual(model.triangleCount, expected.triangleCount)
     }
 
+    /// With the real lock and the real quiet period; `TakeTurnTests` has its own.
+    func testLoadThatGaveWayWaitsForQuietPeriod() {
+        let large = fixture("bodies")
+        let lock = StepLoader.reading
+        lock.lock(size: 1)
+        let queued = DispatchSemaphore(value: 0), loaded = DispatchSemaphore(value: 0)
+        Thread.detachNewThread {
+            let polls = Counter()
+            let model = try? StepLoader.load(large, options: .preview, isCancelled: {
+                // The second poll is made by a load that already waits for its turn.
+                if polls.next() == 2 { queued.signal() }
+                return false
+            })
+            XCTAssertNotNil(model)
+            loaded.signal()
+        }
+        XCTAssertEqual(queued.wait(timeout: .now() + 5), .success)
+        enqueue(on: lock, size: 1)
+        let start = ProcessInfo.processInfo.systemUptime
+        lock.unlock()
+        XCTAssertEqual(loaded.wait(timeout: .now() + 10), .success)
+        XCTAssertGreaterThanOrEqual(
+            ProcessInfo.processInfo.systemUptime - start, StepLoader.quietPeriod)
+    }
+
     func testCyrillicPathLoads() throws {
         let dst = try edited("box", as: "Деталь v2.stp") { $0 }
         XCTAssertEqual(try StepLoader.load(dst, options: .preview).partCount, 1)

@@ -1,4 +1,5 @@
-import Foundation
+import XCTest
+@testable import StepCore
 
 /// Polls may come from several threads.
 final class Counter: @unchecked Sendable {
@@ -20,4 +21,20 @@ final class TestClock: @unchecked Sendable {
         get { lock.withLock { stored } }
         set { lock.withLock { stored = newValue } }
     }
+}
+
+/// Returns when another thread waits for the lock. That thread takes it, lets it go
+/// and signals `done`.
+func enqueue(on lock: FairLock, size: UInt64, done: DispatchSemaphore? = nil) {
+    let queued = DispatchSemaphore(value: 0)
+    let polls = Counter()
+    Thread.detachNewThread {
+        lock.lock(size: size, unless: {
+            if polls.next() == 1 { queued.signal() }
+            return false
+        })
+        lock.unlock()
+        done?.signal()
+    }
+    XCTAssertEqual(queued.wait(timeout: .now() + 5), .success)
 }

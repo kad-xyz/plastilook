@@ -10,7 +10,7 @@ final class TakeTurnTests: XCTestCase {
         try StepLoader.takeTurn(on: lock, size: 100, quietPeriod: 0, isCancelled: { false }) { shouldStop in
             reads += 1
             if reads > limit + 1 { return }   // one too many: do not go on forever
-            self.enqueue(on: lock, size: 1)
+            enqueue(on: lock, size: 1)
             if shouldStop() { throw StepError.cancelled }
         }
         XCTAssertEqual(reads, limit + 1)
@@ -21,6 +21,7 @@ final class TakeTurnTests: XCTestCase {
         let lock = FairLock(now: { clock.time })
         let reads = Counter(), interruptions = Counter(), polls = Counter()
         let smallDone = DispatchSemaphore(value: 0)
+        var restartedAt: TimeInterval?
         try StepLoader.takeTurn(on: lock, size: 100, quietPeriod: 5, isCancelled: {
             guard interruptions.value == 1 else { return false }
             let poll = polls.next()
@@ -31,14 +32,17 @@ final class TakeTurnTests: XCTestCase {
             }
             return poll > 100   // do not hang
         }, read: { shouldStop in
-            guard reads.next() == 1 else { return }
-            self.enqueue(on: lock, size: 1, done: smallDone)
+            guard reads.next() == 1 else {
+                restartedAt = clock.time
+                return
+            }
+            enqueue(on: lock, size: 1, done: smallDone)
             XCTAssertTrue(shouldStop())
             interruptions.next()
             throw StepError.cancelled
         })
         XCTAssertEqual(reads.value, 2)
-        XCTAssertGreaterThan(polls.value, 5, "started again before the quiet period was over")
+        XCTAssertEqual(restartedAt, 5, "started again before the quiet period was over")
     }
 
     func testCancelledDuringQuietPeriod() {
@@ -52,7 +56,7 @@ final class TakeTurnTests: XCTestCase {
             return true
         }, read: { shouldStop in
             guard reads.next() == 1 else { return }
-            self.enqueue(on: lock, size: 1, done: smallDone)
+            enqueue(on: lock, size: 1, done: smallDone)
             XCTAssertTrue(shouldStop())
             interruptions.next()
             throw StepError.cancelled
@@ -83,21 +87,5 @@ final class TakeTurnTests: XCTestCase {
         enqueue(on: lock, size: 1, done: smallDone)
         lock.unlock()
         XCTAssertEqual(largeDone.wait(timeout: .now() + 10), .success)
-    }
-
-    /// Returns when another thread waits for the lock. That thread takes it, lets it go
-    /// and signals `done`.
-    private func enqueue(on lock: FairLock, size: UInt64, done: DispatchSemaphore? = nil) {
-        let queued = DispatchSemaphore(value: 0)
-        let polls = Counter()
-        Thread.detachNewThread {
-            lock.lock(size: size, unless: {
-                if polls.next() == 1 { queued.signal() }
-                return false
-            })
-            lock.unlock()
-            done?.signal()
-        }
-        XCTAssertEqual(queued.wait(timeout: .now() + 5), .success)
     }
 }
