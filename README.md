@@ -27,13 +27,22 @@ for problem in document.skipped {
 
 Coordinates are in metres, Z up. `lengthUnit` is only the unit the app displays.
 
-`read` throws `PlasticityError` when neither the scene nor the thumbnail can be
-offered: wrong signature, unknown container version, truncated or unusable JSON,
-no scene root, a limit exceeded, or cancellation. If the file cannot be opened it
-throws the Foundation error. Everything else that is broken is listed in
-`skipped`, and the rest of the file is still returned. `PlasticityLimits` bounds
-the work and memory one file may cause; the memory for meshes is also bounded
-relative to the size of the binary buffer in the file.
+`read` throws when the scene cannot be used at all, even if the file holds an
+intact thumbnail:
+
+- wrong signature or unknown container version;
+- the file ends inside the header or the JSON, or has no JSON;
+- the JSON cannot be parsed;
+- there is no scene root;
+- a limit in `PlasticityLimits` is exceeded (except `maxDepth`, which only skips
+  the deeper nodes);
+- cancellation.
+
+These are `PlasticityError` values. If the file cannot be opened, `read` throws
+the Foundation error. Everything else that is broken is listed in `skipped`, and
+the rest of the file is still returned. `PlasticityLimits` bounds the work and
+memory one file may cause; the size of the JSON is bounded before it is parsed,
+and the memory for meshes also relative to the size of the binary buffer.
 
 Files are memory mapped when that is safe. Do not truncate a file while it is
 being read.
@@ -49,20 +58,31 @@ Not read: the exact geometry (Parasolid data), curves and sketches, other
 material properties, textures, measurements, construction planes. Writing is not
 supported.
 
+Good to know when drawing:
+
+- `baseColor` is linear, not sRGB encoded. It is nil for parts without a material.
+- `edgeVertices` holds separate segments, two vertices each.
+- Mirrored instances have a transform with a negative determinant, which reverses
+  the winding of the triangles.
+- A normal that is not finite in the file is returned as zero.
+
 ## Not verified
 
-- Index width for a primitive with 65 536 or more vertices. `uint32` is assumed.
-- `.plasticitypack`: the same signature is expected, no sample was checked.
+What was checked on real files is listed in [FORMAT.md](FORMAT.md). Not checked,
+because no sample has it:
+
+- 32-bit indices, and primitives with 65 536 or more vertices. The declared type
+  of the indices is used; without one, `uint32` is assumed from 65 536 vertices on.
+- `.plasticitypack`: the same signature is expected.
 - Files from releases before 26.1.
 - Whether `hidden` / `invisible` on a source object also hide its instances. Here
-  the object is hidden where it is defined and its instances are still drawn;
-  with that rule the render matches the saved thumbnail on the samples.
-- Material of an instance. The source part's own material is used first, then the
-  instance node's, then that of the nearest enclosing group.
-- Layout of `groups`, `faces`, `faceOrder`, `edges`, `bboxes`, and of the edge
-  line vertices (plain segments or strips). `edgeVertices` keeps the stored order.
-- `baseColorFactor` looks linear rather than sRGB. It is returned as stored.
-- Component order of the camera rotation. x, y, z, w is assumed, as in glTF.
+  the object is hidden where it is defined and its instances are still drawn.
+  What is hidden inside an instanced group stays hidden.
+- Material of an instance when it differs from the source's. The source part's own
+  material is used first, then that of the nearest instance node, then that of the
+  nearest enclosing group.
+- Transforms on group and part nodes, and instances of instances. Transforms are
+  multiplied along the path from the root.
 
 ## Tests
 
