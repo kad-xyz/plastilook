@@ -1,6 +1,7 @@
 import AppKit
 import SceneKit
 import XCTest
+import simd
 import ModelCore
 
 /// The scene and the thumbnail of a model built by hand, without a file reader.
@@ -22,6 +23,32 @@ final class SceneTests: XCTestCase {
         // Only the first part has edges: three segments of one polyline.
         XCTAssertEqual(parts.map(\.childNodes.count), [1, 0])
         XCTAssertEqual(parts[0].childNodes.first?.geometry?.elements.map(\.primitiveCount), [3])
+    }
+
+    func testCameraStartsFromInitialView() throws {
+        var model = twoTetrahedra
+        // From the right, slightly rolled; then straight down; then a view without a direction.
+        let rolled = InitialView(direction: [-1, 0, 0], up: simd_normalize([0, 0.2, 1]))
+        let fromAbove = InitialView(direction: [0, 0, -2], up: [0, 3, 0])
+        for view in [rolled, fromAbove] {
+            model.initialView = view
+            let scene = SceneBuilder.makeScene(model, appearance: .light)
+            let camera = try XCTUnwrap(scene.rootNode.childNode(withName: "camera", recursively: false))
+            XCTAssertEqual(simd_distance(camera.simdWorldFront, simd_normalize(view.direction)), 0, accuracy: 1e-4)
+            XCTAssertEqual(simd_distance(camera.simdWorldUp, simd_normalize(view.up)), 0, accuracy: 1e-4)
+            // On the axis through the center, with the whole model in front of it.
+            let center = camera.simdConvertPosition([15, 5, 5], from: nil)
+            XCTAssertEqual(center.x, 0, accuracy: 1e-3)
+            XCTAssertEqual(center.y, 0, accuracy: 1e-3)
+            XCTAssertLessThan(Double(center.z), -(camera.camera?.zNear ?? 0))
+        }
+
+        model.initialView = nil
+        let usual = try cameraFront(model)
+        for broken in [InitialView(direction: .zero, up: [0, 0, 1]), InitialView(direction: [0, 0, 1], up: [0, 0, 1])] {
+            model.initialView = broken
+            XCTAssertEqual(try cameraFront(model), usual)
+        }
     }
 
     /// The color of edges follows the part they are drawn on, not the background.
@@ -65,6 +92,11 @@ final class SceneTests: XCTestCase {
     }
 
     // MARK: - Helpers
+
+    private func cameraFront(_ model: Model) throws -> SIMD3<Float> {
+        let scene = SceneBuilder.makeScene(model, appearance: .light)
+        return try XCTUnwrap(scene.rootNode.childNode(withName: "camera", recursively: false)).simdWorldFront
+    }
 
     private var twoTetrahedra: Model {
         Model(

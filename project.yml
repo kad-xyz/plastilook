@@ -47,6 +47,8 @@ targets:
         product: ModelCore
       - package: StepCore
         product: StepFormat
+      - package: StepCore
+        product: PlasticityAdapter
       - target: StepLookPreview
         embed: true
       - target: StepLookThumbnail
@@ -69,6 +71,8 @@ targets:
         product: ModelCore
       - package: StepCore
         product: StepFormat
+      - package: StepCore
+        product: PlasticityAdapter
 
   StepLookThumbnail:
     type: app-extension
@@ -87,6 +91,8 @@ targets:
         product: ModelCore
       - package: StepCore
         product: StepFormat
+      - package: StepCore
+        product: PlasticityAdapter
 
   # A bundle without a host application: an extension cannot host tests, so the files
   # under test are compiled into the bundle.
@@ -112,6 +118,8 @@ targets:
         product: ModelCore
       - package: StepCore
         product: StepFormat
+      - package: StepCore
+        product: PlasticityAdapter
 
 schemes:
   StepLook:

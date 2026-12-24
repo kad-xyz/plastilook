@@ -1,7 +1,8 @@
 # StepLook
 
-Quick Look for STEP files on macOS. Select a `.step` or `.stp` file in Finder and press Space to see the
-3D model and rotate it. Finder icons show a thumbnail of the model.
+Quick Look for 3D files on macOS: STEP (`.step`, `.stp`) and Plasticity (`.plasticity`). Select a file in Finder
+and press Space to see the 3D model and rotate it. Finder icons of STEP files show a thumbnail of the model;
+thumbnails of `.plasticity` files come from the Plasticity app itself.
 
 StepLook is a small app with two extensions inside: a preview and a thumbnail provider. The app itself only
 shows how to turn them on. It uses no network and leaves nothing running in the background, and it only ever
@@ -14,6 +15,15 @@ reads your files.
 - XcodeGen: `brew install xcodegen`
 - An "Apple Development" signing identity in your keychain. Xcode creates one when you add your Apple account
   in its settings. No provisioning profile is needed.
+
+The package that reads `.plasticity` files lives in a repository of its own, `plasticity-format`. Put it next to
+this one:
+
+```
+tools/
+  plasticity-format/
+  steplook/
+```
 
 ## Install
 
@@ -38,6 +48,10 @@ extensions. The button in the StepLook window opens these settings.
 macOS picks the extension by the type of the file, and on another Mac a third-party app may give `.step` a type of
 its own. If StepLook is not used there, run `mdls -name kMDItemContentType <file>` and add the type it prints to
 `QLSupportedContentTypes` in `Preview/Info.plist` and `Thumbnail/Info.plist`, then install again.
+
+The type of `.plasticity` files, `com.plasticity.document`, is defined by the Plasticity app. StepLook declares it
+as an imported type, so that the preview should also work on a Mac without Plasticity; this was not tested. Finder
+then shows the ordinary icon, as StepLook makes no thumbnails for this format.
 
 ## The app window
 
@@ -80,6 +94,17 @@ If Finder still shows old icons, run `qlmanage -r && qlmanage -r cache`.
 - After the app is replaced, a plain `lsregister -f` can lose the extensions. `make install` runs it with
   `-R -trusted`, which brings them back.
 
+## Plasticity files
+
+The preview draws the meshes saved in the file, in the colors of the materials, and starts from the direction of
+the saved camera. The badge also names the version of Plasticity that wrote the file, and the dimensions are in the
+units of the document if those are mm, cm, m or inches, otherwise in mm.
+
+- If some parts cannot be read, the rest is shown and the badge says how many are missing.
+- If nothing can be drawn, the preview shows the picture saved in the file, with a note.
+- Only the base color of a material is used: no transparency, no textures.
+- The saved meshes can be coarser than what Plasticity draws, so round parts may look faceted.
+
 ## Uninstall
 
 ```sh
@@ -90,9 +115,10 @@ The saved language choice stays behind, in the app group container in `~/Library
 
 ## Development
 
-The Swift package in `StepCore/` has two modules. `ModelCore` holds everything that does not depend on a file
+The Swift package in `StepCore/` has three modules. `ModelCore` holds everything that does not depend on a file
 format: the model, the scene, the thumbnail renderer, the interface strings and the format registry. `StepFormat`
-reads STEP files and is the only module that uses OpenCascade. The formats the app and both extensions know are
+reads STEP files and is the only module that uses OpenCascade. `PlasticityAdapter` turns what the package
+`plasticity-format` reads into the common model. The formats the app and both extensions know are
 listed in `Shared/AppFormats.swift`; each one is a `ModelFormat` with its file types and a reader.
 
 | Command | What it does |
@@ -128,6 +154,9 @@ Dense models are drawn with a coarser mesh. That does not always help, flat face
 still has more than three times `maxTriangles` is refused like a file that is too large. The limits are set in
 `MeshOptions` in `StepCore/Sources/ModelCore/Model.swift`.
 
+The meshes of `.plasticity` files are ready-made and are never made coarser. The same hard limit applies, and
+there may be at most 10,000 parts; above that the picture saved in the file is shown, if there is one.
+
 Only the colors of parts and bodies are read, not those of single faces.
 
 ### Tuned values
@@ -152,6 +181,15 @@ start of `qlmanage -p` to the model on screen, about 0.45 s of which is the wind
 | 17.5 MB | | | 2.2 s |
 | 27.7 MB | 2.7 s | 186 MB | 4.6 s |
 | 46.8 MB | 8.8 s | 318 MB | 16 s |
+
+`.plasticity` files, on battery, three runs each; the model was there in the first picture taken of the window:
+
+| File | Parts | Triangles | Preview | Memory |
+|---|---|---|---|---|
+| 0.2 MB | 1 | 318 | 0.5 s | 107 MB |
+| 1.3 MB | 3 | 14,064 | 0.5 s | 108 MB |
+| 6.1 MB | 35 | 50,948 | 0.4 s | 118 MB |
+| 18.5 MB | 123 | 148,598 | 0.5 s | 150 MB |
 
 Thumbnails are made at 3 to 8 MB per second, depending on the program that wrote the file. At the slowest rate
 6 MB takes about 2 s, hence the limit.

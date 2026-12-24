@@ -41,11 +41,27 @@ public struct InitialView: Sendable, Equatable {
     }
 }
 
+/// Units for the dimensions shown to the user.
+public enum LengthUnit: Sendable, CaseIterable {
+    case millimeter, centimeter, meter, inch
+
+    public var millimeters: Double {
+        switch self {
+        case .millimeter: 1
+        case .centimeter: 10
+        case .meter: 1000
+        case .inch: 25.4
+        }
+    }
+}
+
 public struct Model: Sendable {
     public var parts: [Part]
     /// Millimeters.
     public var boundsMin: SIMD3<Double>
     public var boundsMax: SIMD3<Double>
+    /// The unit the dimensions are shown in; the coordinates are in millimeters anyway.
+    public var displayUnit: LengthUnit
     /// Number of leaf assembly occurrences. `parts.count` may be larger:
     /// a leaf whose bodies have different colors yields several parts.
     public var partCount: Int
@@ -70,6 +86,7 @@ public struct Model: Sendable {
         boundsMax: SIMD3<Double>,
         partCount: Int,
         isApproximate: Bool,
+        displayUnit: LengthUnit = .millimeter,
         initialView: InitialView? = nil,
         sourceLine: String? = nil,
         fallbackImage: Data? = nil,
@@ -80,6 +97,7 @@ public struct Model: Sendable {
         self.boundsMax = boundsMax
         self.partCount = partCount
         self.isApproximate = isApproximate
+        self.displayUnit = displayUnit
         self.initialView = initialView
         self.sourceLine = sourceLine
         self.fallbackImage = fallbackImage

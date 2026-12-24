@@ -7,9 +7,11 @@ let package = Package(
     products: [
         .library(name: "ModelCore", targets: ["ModelCore"]),
         .library(name: "StepFormat", targets: ["StepFormat"]),
+        .library(name: "PlasticityAdapter", targets: ["PlasticityAdapter"]),
     ],
     dependencies: [
         .package(url: "https://github.com/SecondMouseAU/OCCTSwift", exact: "4.1.0"),
+        .package(path: "../../plasticity-format"),
     ],
     targets: [
         // Everything that does not depend on a file format. Must not depend on OpenCascade.
@@ -18,11 +20,18 @@ let package = Package(
             name: "StepFormat",
             dependencies: ["ModelCore", .product(name: "OCCTSwift", package: "OCCTSwift")]
         ),
+        // Must not depend on OpenCascade either.
+        .target(
+            name: "PlasticityAdapter",
+            dependencies: ["ModelCore", .product(name: "PlasticityFormat", package: "plasticity-format")]
+        ),
         .testTarget(name: "ModelCoreTests", dependencies: ["ModelCore"]),
         .testTarget(
             name: "StepFormatTests",
             dependencies: ["ModelCore", "StepFormat"],
             resources: [.copy("Fixtures")]
         ),
+        // `PlasticityWriter.swift` is a link to the file in the tests of `plasticity-format`.
+        .testTarget(name: "PlasticityAdapterTests", dependencies: ["ModelCore", "PlasticityAdapter"]),
     ]
 )

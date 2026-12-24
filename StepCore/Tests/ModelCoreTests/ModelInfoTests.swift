@@ -7,6 +7,22 @@ final class ModelInfoTests: XCTestCase {
         XCTAssertEqual(ModelInfo.dimensions(m), "120 × 80 × 35.5 mm")
     }
 
+    func testDimensionsInOtherUnits() {
+        var m = model(min: .init(0, 0, 0), max: .init(1313.19, 254, 0.5))
+        m.displayUnit = .meter
+        XCTAssertEqual(ModelInfo.dimensions(m), "1.313 × 0.254 × 0.001 m")
+        m.displayUnit = .centimeter
+        XCTAssertEqual(ModelInfo.dimensions(m), "131.32 × 25.4 × 0.05 cm")
+        m.displayUnit = .inch
+        XCTAssertEqual(ModelInfo.dimensions(m), "51.7 × 10 × 0.02 in")
+        XCTAssertEqual(ModelInfo.dimensions(m, .russian), "51.7 × 10 × 0.02 дюйм")
+    }
+
+    func testSavedPreviewNote() {
+        XCTAssertEqual(UIStrings.english.savedPreviewNote, "Saved preview image — geometry could not be read")
+        XCTAssertEqual(UIStrings.russian.savedPreviewNote, "Сохранённая картинка — геометрию прочитать не удалось")
+    }
+
     func testDimensionsGroupThousandsAndRoundUp() {
         let m = model(min: .init(-1000, 0, 0), max: .init(234.5, 99.96, 0.04))
         XCTAssertEqual(ModelInfo.dimensions(m), "1,234.5 × 100 × 0 mm")

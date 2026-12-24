@@ -11,7 +11,7 @@ final class PreviewViewController: NSViewController, QLPreviewingController {
     /// The file being loaded; nil once its model or an error is shown.
     private var loadingURL: URL?
     private var isInterrupted = false
-    /// The model has no parts: the scene holds its own copy of them, and Finder keeps controllers
+    /// The model has no parts and no picture: the scene holds its own copy of them, and Finder keeps controllers
     /// of files that are no longer shown.
     private var shown: (bounds: Model, scene: SCNScene)?
 
@@ -79,11 +79,33 @@ final class PreviewViewController: NSViewController, QLPreviewingController {
         showCentered([icon, message(error.message(strings))])
     }
 
+    /// The picture saved in the file, in place of a model without parts.
+    private func showSavedImage(_ data: Data?) {
+        guard let image = data.flatMap(NSImage.init(data:)), image.size.width > 0, image.size.height > 0 else {
+            return showError(.empty)
+        }
+        let picture = NSImageView(image: image)
+        picture.imageScaling = .scaleProportionallyDown
+        // The picture shrinks with the view, but does not grow above its own size.
+        for axis in [NSLayoutConstraint.Orientation.horizontal, .vertical] {
+            picture.setContentCompressionResistancePriority(.defaultLow, for: axis)
+        }
+        showCentered([picture, message(strings.savedPreviewNote)])
+        NSLayoutConstraint.activate([
+            picture.widthAnchor.constraint(
+                equalTo: picture.heightAnchor, multiplier: image.size.width / image.size.height),
+            picture.widthAnchor.constraint(lessThanOrEqualTo: view.widthAnchor, constant: -40),
+            picture.heightAnchor.constraint(lessThanOrEqualTo: view.heightAnchor, constant: -80),
+        ])
+    }
+
     private func showModel(_ model: Model) {
+        guard !model.parts.isEmpty else { return showSavedImage(model.fallbackImage) }
         let scene = SceneBuilder.makeScene(model, appearance: appearance)
         clear()
         var bounds = model
         bounds.parts = []
+        bounds.fallbackImage = nil
         shown = (bounds, scene)
         fitCamera()
 
@@ -100,11 +122,7 @@ final class PreviewViewController: NSViewController, QLPreviewingController {
         controller.worldUp = SCNVector3(0, 0, 1)
         controller.target = SCNVector3(center.x, center.y, center.z)
 
-        let badge = InfoBadge(lines: [
-            ModelInfo.dimensions(model, strings),
-            ModelInfo.parts(model, strings),
-            ModelInfo.triangles(model, strings),
-        ])
+        let badge = InfoBadge(lines: ModelInfo.lines(model, strings))
 
         sceneView.translatesAutoresizingMaskIntoConstraints = false
         badge.translatesAutoresizingMaskIntoConstraints = false

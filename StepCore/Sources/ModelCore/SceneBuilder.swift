@@ -165,11 +165,23 @@ public enum SceneBuilder {
         node.name = cameraNodeName
         node.camera = camera
         let center = (model.boundsMin + model.boundsMax) / 2
-        // From the front (-Y), the right and above.
-        node.simdPosition = SIMD3<Float>(center + simd_normalize(SIMD3(1, -1, 1)) * size * 3)
-        node.simdLook(at: SIMD3<Float>(center), up: SIMD3(0, 0, 1), localFront: SIMD3(0, 0, -1))
-
+        let view = usableView(model.initialView) ?? defaultView
+        let back = -simd_normalize(view.direction)
+        let right = simd_normalize(simd_cross(view.up, back))
+        node.simdOrientation = simd_quatf(simd_float3x3(right, simd_cross(back, right), back))
+        node.simdPosition = SIMD3<Float>(center + SIMD3<Double>(back) * size * 3)
         return node
+    }
+
+    /// From the front (-Y), the right and above.
+    private static let defaultView = InitialView(direction: SIMD3(-1, 1, -1), up: SIMD3(0, 0, 1))
+
+    /// nil if the vectors do not define a camera.
+    private static func usableView(_ view: InitialView?) -> InitialView? {
+        guard let view else { return nil }
+        let sine = simd_length(simd_cross(simd_normalize(view.direction), simd_normalize(view.up)))
+        // Also false for NaN, which is what a zero vector gives.
+        return sine > 1e-3 ? view : nil
     }
 
     // MARK: - Light
