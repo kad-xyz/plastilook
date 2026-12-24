@@ -1,12 +1,24 @@
 # StepLook
 
 Quick Look for 3D files on macOS: STEP (`.step`, `.stp`) and Plasticity (`.plasticity`). Select a file in Finder
-and press Space to see the 3D model and rotate it. Finder icons of STEP files show a thumbnail of the model;
-thumbnails of `.plasticity` files come from the Plasticity app itself.
+and press Space to see the 3D model and rotate it. Finder icons of STEP files show a thumbnail of the model.
 
-StepLook is a small app with two extensions inside: a preview and a thumbnail provider. The app itself only
-shows how to turn them on. It uses no network and leaves nothing running in the background, and it only ever
-reads your files.
+StepLook is a small app with two extensions inside: a preview and a thumbnail provider. The app itself
+shows how to turn them on and has the settings: which formats to handle, the language and the Dock icon. It uses no
+network, leaves nothing running in the background and only ever reads your files.
+
+## Formats
+
+| Format | Preview | Finder thumbnails |
+|---|---|---|
+| STEP: `.step`, `.stp` | yes | yes |
+| Plasticity: `.plasticity` | yes | no, they come from the Plasticity app |
+
+Every format has a switch in the StepLook window; all are on at first, see [Turn a format off](#turn-a-format-off).
+STL and OBJ are not handled: macOS previews them itself, and it does not hand STL to another app's extension even
+if there is one.
+
+In the preview, drag to turn the model. Scrolling moves it, scrolling with Option held zooms.
 
 ## Requirements
 
@@ -16,8 +28,8 @@ reads your files.
 - An "Apple Development" signing identity in your keychain. Xcode creates one when you add your Apple account
   in its settings. No provisioning profile is needed.
 
-The package that reads `.plasticity` files lives in a repository of its own, `plasticity-format`. Put it next to
-this one:
+The package that reads `.plasticity` files lives in a repository of its own, `plasticity-format`. StepLook does not
+build without it. Put it next to this one:
 
 ```
 tools/
@@ -67,8 +79,8 @@ marks a running app.
 StepLook speaks English and Russian. It starts in English whatever the system language is; the
 **English / Русский** switch in the app window changes the window at once and the preview from the next file on.
 
-The choice is stored in an app group shared by the app and the preview extension. The group is named after your
-team ID, which the build takes from `Local.xcconfig`.
+The language and the format switches are stored in an app group shared by the app and both extensions. The group is
+named after your team ID, which the build takes from `Local.xcconfig`.
 
 ## Check that it works
 
@@ -84,7 +96,7 @@ Thumbnail (writes the picture to a PNG and exits with 0 if one was produced):
 swift scripts/thumb-check.swift file.step thumbnail.png
 ```
 
-If Finder still shows old icons, run `qlmanage -r && qlmanage -r cache`.
+Finder keeps an icon it has already drawn until the file changes, so check with a new file or a fresh copy.
 
 ### Known quirks of macOS 27.2
 
@@ -102,15 +114,19 @@ units of the document if those are mm, cm, m or inches, otherwise in mm.
 
 - If some parts cannot be read, the rest is shown and the badge says how many were not read.
 - If nothing can be drawn, the preview shows the picture saved in the file and says why: the geometry cannot be read,
-  there is none, or there is too much of it.
+  there is none, or there is too much of it. Without a picture there is only a message; a file that was not
+  downloaded to the end usually has none, because the picture comes last. The limits are listed under
+  [Limits](#limits).
 - Only the base color of a material is used: no transparency, no textures.
 - The saved meshes can be coarser than what Plasticity draws, so round parts may look faceted.
 
 ## Turn a format off
 
-The StepLook window has a switch for every format. A format that is off gets neither previews nor thumbnails from
-StepLook; Quick Look then shows its ordinary panel with the icon. The thumbnails of `.plasticity` files are not
-affected, they come from Plasticity. A switch works from the next request on, nothing has to be reinstalled.
+The StepLook window has a switch for every format. StepLook declines the files of a format that is
+off: it makes neither previews nor thumbnails of them, and Quick Look shows its ordinary panel with the icon, name,
+size and date. The thumbnails of `.plasticity` files are not affected, they come from Plasticity, and the panel shows
+them as the icon. A switch works from the next request on, nothing has to be reinstalled. A preview that is already
+open or loading in Quick Look is not affected.
 
 - Finder keeps the icons it has already drawn, in both directions, until the file changes. Neither `qlmanage -r cache`
   nor restarting Finder helps; new files get the right icon at once.
@@ -166,9 +182,13 @@ Dense models are drawn with a coarser mesh. That does not always help, flat face
 still has more than three times `maxTriangles` is refused like a file that is too large. The limits are set in
 `MeshOptions` in `StepCore/Sources/ModelCore/Model.swift`.
 
-The meshes of `.plasticity` files are ready-made and are never made coarser. The same hard limit applies, and
-there may be at most 10,000 parts; above that the picture saved in the file is shown, if there is one. If all edge
-lines together have more than `maxTriangles` vertices, the model is drawn without them.
+The meshes of `.plasticity` files are ready-made and are never made coarser. A model may
+have at most three times `maxTriangles` triangles, as many vertices, and 10,000 parts, every copy of a part counted;
+above that the picture saved in the file is shown, if there is one. If all edge lines together have more than
+`maxTriangles` vertices, the model is drawn without them.
+
+The reader has limits of its own: 20 million triangles in the meshes, a million nodes or parts, 16 MB of JSON.
+A file above those, or above 200 MB, gets a message without the saved picture.
 
 Only the colors of parts and bodies are read, not those of single faces.
 
@@ -189,11 +209,11 @@ start of `qlmanage -p` to the model on screen, about 0.45 s of which is the wind
 | 0.2 MB | 0.5 s | 107 MB | 0.3 s |
 | 2.0 MB | | | 0.4 s |
 | 3.9 MB | | | 0.7 s |
-| 4.7 MB | 0.7 s | 112 MB | 0.8 s |
+| 4.7 MB | 0.8 s | 111 MB | 0.8 s |
 | 16.0 MB | 2.9 s | 120 MB | 5.1 s |
 | 17.5 MB | | | 2.2 s |
 | 27.7 MB | 2.7 s | 186 MB | 4.6 s |
-| 46.8 MB | 8.8 s | 318 MB | 16 s |
+| 46.8 MB | 8.4 s | 318 MB | 16 s |
 
 `.plasticity` files, on battery, three runs each; the model was there in the first picture taken of the window:
 
@@ -201,15 +221,21 @@ start of `qlmanage -p` to the model on screen, about 0.45 s of which is the wind
 |---|---|---|---|---|
 | 0.2 MB | 1 | 318 | 0.5 s | 107 MB |
 | 1.3 MB | 3 | 14,064 | 0.5 s | 108 MB |
-| 6.1 MB | 35 | 50,948 | 0.4 s | 118 MB |
-| 18.5 MB | 123 | 148,598 | 0.5 s | 150 MB |
+| 6.1 MB | 35 | 50,948 | 0.5 s | 118 MB |
+| 11.5 MB | 61 | 38,289 | 0.5 s | 115 MB |
+| 18.5 MB | 123 | 148,598 | 0.5 s | 142 MB |
+
+The limits of `.plasticity` models were measured on generated files, one run each. 10,000 parts with 4.5 million
+triangles, 4.5 million vertices and 1.5 million edge vertices, the most that is drawn, take 2.6 s and 1.3 GB. With
+three vertices for every triangle the same model used up to 1.7 GB, so vertices are limited too; it is now refused
+within a second and a half, at less than 20 MB.
 
 Thumbnails are made at 3 to 8 MB per second, depending on the program that wrote the file. At the slowest rate
 6 MB takes about 2 s, hence the limit.
 
-The preview limits are not measured. No file above 47 MB was available, so how long a file between that and
-200 MB takes, and how much memory, is unknown. The cut-off at three times `maxTriangles` was only tested with
-small models and lowered limits.
+The preview limits are not measured for STEP. No STEP file above 47 MB was available, so how long one between that
+and 200 MB takes, and how much memory, is unknown. For STEP the cut-off at three times `maxTriangles` was only tested
+with small models and lowered limits.
 
 ## OpenCascade
 
