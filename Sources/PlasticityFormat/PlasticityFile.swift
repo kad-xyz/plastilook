@@ -1,0 +1,196 @@
+import Foundation
+import simd
+
+public enum PlasticityError: Error, Equatable {
+    /// The file does not start with the `plasticity` signature.
+    case notPlasticity
+    /// The file ends before its header or JSON chunk does.
+    case truncated
+    case unsupportedContainerVersion(UInt32)
+    /// The JSON is unusable, there is no scene root, or a limit is exceeded.
+    case corrupt(String)
+    case cancelled
+}
+
+/// Bounds on the work and memory that one file may cause.
+public struct PlasticityLimits: Sendable {
+    public var maxFileBytes: Int64
+    public var maxNodes: Int
+    /// Nesting below a scene root, which is at depth 0. Deeper nodes are skipped.
+    public var maxDepth: Int
+    public var maxInstances: Int
+    /// Counts each mesh definition once, however many instances it has.
+    public var maxTotalTriangles: Int
+
+    public static let `default` = PlasticityLimits()
+
+    public init(
+        maxFileBytes: Int64 = 2 * 1024 * 1024 * 1024,
+        maxNodes: Int = 1_000_000,
+        maxDepth: Int = 64,
+        maxInstances: Int = 1_000_000,
+        maxTotalTriangles: Int = 20_000_000
+    ) {
+        self.maxFileBytes = maxFileBytes
+        self.maxNodes = maxNodes
+        self.maxDepth = maxDepth
+        self.maxInstances = maxInstances
+        self.maxTotalTriangles = maxTotalTriangles
+    }
+}
+
+/// Reads `.plasticity` files.
+///
+/// Reading throws only when neither the scene nor the thumbnail can be offered.
+/// Smaller problems are listed in `PlasticityDocument.skipped`.
+public enum PlasticityFile {
+    /// Throws `PlasticityError`, or a Foundation error if the file cannot be opened.
+    public static func read(
+        _ url: URL,
+        limits: PlasticityLimits = .default,
+        isCancelled: () -> Bool = { false }
+    ) throws -> PlasticityDocument {
+        if let size = try url.resourceValues(forKeys: [.fileSizeKey]).fileSize {
+            try checkFileSize(size, limits: limits)
+        }
+        let data = try Data(contentsOf: url, options: .mappedIfSafe)
+        return try read(data, limits: limits, isCancelled: isCancelled)
+    }
+
+    public static func read(
+        _ data: Data,
+        limits: PlasticityLimits = .default,
+        isCancelled: () -> Bool = { false }
+    ) throws -> PlasticityDocument {
+        try checkFileSize(data.count, limits: limits)
+        let container = try Container(data)
+        if isCancelled() { throw PlasticityError.cancelled }
+
+        guard let parsed = try? JSONSerialization.jsonObject(with: container.json) else {
+            throw PlasticityError.corrupt("the JSON chunk cannot be parsed")
+        }
+        guard let json = JSONValue.object(parsed) else {
+            throw PlasticityError.corrupt("the JSON chunk is not an object")
+        }
+
+        var log = SkipLog(entries: container.problems)
+        let scene = try Scene(json, limits: limits)
+        var walker = SceneWalker(scene: scene, limits: limits, log: log)
+        let parts = try walker.walk(isCancelled: isCancelled)
+        log = walker.log
+
+        var document = PlasticityDocument()
+        try readMeshes(of: parts, json: json, bin: container.bin, limits: limits,
+                       into: &document, log: &log, isCancelled: isCancelled)
+
+        let asset = JSONValue.object(json["asset"])
+        document.generator = JSONValue.string(asset?["generator"])
+        document.formatVersion = JSONValue.text(asset?["version"])
+        document.lengthUnit = JSONValue.string(JSONValue.object(json["units"])?["length"])
+        document.camera = readCamera(json, log: &log)
+        document.thumbnailPNG = container.thumbnail
+        document.skipped = log.entries
+        return document
+    }
+
+    private static func checkFileSize(_ size: Int, limits: PlasticityLimits) throws {
+        if Int64(size) > limits.maxFileBytes {
+            throw PlasticityError.corrupt("the file is larger than \(limits.maxFileBytes) bytes")
+        }
+    }
+
+    /// Reads every mesh that `parts` use once, and drops the parts whose mesh is unreadable.
+    private static func readMeshes(
+        of parts: [ScenePart],
+        json: [String: Any],
+        bin: Data,
+        limits: PlasticityLimits,
+        into document: inout PlasticityDocument,
+        log: inout SkipLog,
+        isCancelled: () -> Bool
+    ) throws {
+        var reader = MeshReader(json: json, bin: bin, limits: limits)
+        // Index in the file to index in the document; nil marks an unreadable mesh.
+        var slots: [Int: Int?] = [:]
+
+        for part in parts {
+            let slot: Int?
+            if let known = slots[part.mesh] {
+                slot = known
+            } else {
+                if isCancelled() { throw PlasticityError.cancelled }
+                do {
+                    let result = try reader.read(part.mesh)
+                    if let problem = result.edgeProblem {
+                        log.add(name: part.name, reason: problem)
+                    }
+                    slot = document.meshes.count
+                    document.meshes.append(result.mesh)
+                } catch let error as Unreadable {
+                    log.add(name: part.name, reason: error.reason)
+                    slot = nil
+                }
+                slots.updateValue(slot, forKey: part.mesh)
+            }
+            if let slot {
+                document.instances.append(PlasticityInstance(
+                    name: part.name ?? "",
+                    meshIndex: slot,
+                    transform: part.transform,
+                    baseColor: part.baseColor
+                ))
+            }
+        }
+    }
+
+    private static func readCamera(_ json: [String: Any], log: inout SkipLog) -> PlasticityCamera? {
+        guard let viewport = JSONValue.object(JSONValue.array(json["viewports"])?.first),
+              let stored = JSONValue.present(viewport["camera"]) else {
+            return nil
+        }
+        guard let camera = JSONValue.object(stored),
+              let position = JSONValue.floats(camera["translation"], count: 3),
+              let rotation = JSONValue.floats(camera["rotation"], count: 4),
+              rotation.contains(where: { $0 != 0 }) else {
+            log.add(name: nil, reason: "the camera is unreadable")
+            return nil
+        }
+        let target = JSONValue.floats(viewport["target"], count: 3)
+        return PlasticityCamera(
+            isOrthographic: JSONValue.string(camera["type"]) == "orthographic",
+            position: SIMD3<Float>(position[0], position[1], position[2]),
+            rotation: simd_quatf(ix: rotation[0], iy: rotation[1], iz: rotation[2], r: rotation[3]),
+            target: target.map { SIMD3<Float>($0[0], $0[1], $0[2]) }
+        )
+    }
+}
+
+/// A local problem: it ends up in `skipped` and does not stop reading.
+struct Unreadable: Error {
+    let reason: String
+}
+
+/// Collects `skipped` entries. A broken node that is drawn many times is reported once.
+struct SkipLog {
+    private struct Key: Hashable {
+        let node: Int
+        let reason: String
+    }
+
+    private(set) var entries: [PlasticitySkipped]
+    private var seen: Set<Key> = []
+
+    init(entries: [PlasticitySkipped] = []) {
+        self.entries = entries
+    }
+
+    mutating func add(name: String?, reason: String) {
+        entries.append(PlasticitySkipped(name: name, reason: reason))
+    }
+
+    mutating func add(node: Int, name: String?, reason: String) {
+        if seen.insert(Key(node: node, reason: reason)).inserted {
+            add(name: name, reason: reason)
+        }
+    }
+}
