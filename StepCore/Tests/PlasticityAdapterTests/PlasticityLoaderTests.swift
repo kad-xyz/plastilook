@@ -309,6 +309,19 @@ final class PlasticityLoaderTests: XCTestCase {
         XCTAssertNil(try load(cube()).fallbackReason)
     }
 
+    /// Every edge line is an array of its own and costs far more memory than a triangle.
+    func testTooManyEdgesAreNotDrawn() throws {
+        var writer = cube()
+        writer.nodes = [.init(kind: .group([1, 2])), .init(kind: .part(mesh: 0)), .init(kind: .instance(of: 1))]
+        var options = MeshOptions.preview
+        options.maxTriangles = 48
+        XCTAssertEqual(try load(writer, options: options).parts.map(\.edges.isEmpty), [false, false])
+        options.maxTriangles = 47
+        let model = try load(writer, options: options)
+        XCTAssertEqual(model.parts.map(\.edges.isEmpty), [true, true])
+        XCTAssertEqual(model.triangleCount, 24)
+    }
+
     /// A file of a few kilobytes with 2^levels occurrences of one cube.
     func testExponentialSceneIsRefusedQuickly() throws {
         // The reader itself refuses the second scene.

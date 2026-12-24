@@ -46,7 +46,14 @@ private enum PlasticityLoader {
         var low = SIMD3(repeating: Float.infinity), high = -low
         let isTooHeavy = isTooHeavy(instances, of: document.meshes, maxTriangles: options.hardTriangleLimit)
         if !isTooHeavy {
-            let polylines = document.meshes.map { polylines($0.edgeVertices) }
+            // Each line is an array of its own, so edges take far more memory than triangles.
+            // A model with too many is still drawn, without any.
+            let edgeVertexCount = instances.reduce(0) { $0 + document.meshes[$1.meshIndex].edgeVertices.count }
+            let hasEdges = edgeVertexCount <= options.maxTriangles
+            let polylines = try document.meshes.map { mesh in
+                if isCancelled() { throw ModelError.cancelled }
+                return hasEdges ? polylines(mesh.edgeVertices) : []
+            }
             parts.reserveCapacity(instances.count)
             for instance in instances {
                 if isCancelled() { throw ModelError.cancelled }
@@ -112,16 +119,15 @@ private enum PlasticityLoader {
         _ instances: [PlasticityInstance], of meshes: [PlasticityMesh], maxTriangles: Int
     ) -> Bool {
         guard instances.count <= maxInstances else { return true }
-        // Like the reader: at most three vertices and three edge segments for a triangle.
+        // Like the reader: at most three vertices for a triangle.
         // Cannot overflow: the reader limits every mesh to millions.
-        var triangles = 0, vertices = 0, edgeVertices = 0
+        var triangles = 0, vertices = 0
         for instance in instances {
             let mesh = meshes[instance.meshIndex]
             triangles += mesh.indices.count / 3
             vertices += mesh.positions.count
-            edgeVertices += mesh.edgeVertices.count
         }
-        return triangles > maxTriangles || vertices > maxTriangles * 3 || edgeVertices > maxTriangles * 6
+        return triangles > maxTriangles || vertices > maxTriangles * 3
     }
 
     // MARK: - Geometry
