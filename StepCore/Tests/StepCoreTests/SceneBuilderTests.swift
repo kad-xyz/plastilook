@@ -139,7 +139,7 @@ final class SceneBuilderTests: XCTestCase {
         }
         check((0.96, 0.96, 0.97), 0.15)
         SceneBuilder.apply(.dark, to: s)
-        check((0.13, 0.13, 0.14), 0.05)
+        check((0.13, 0.13, 0.14), 0.85)
         XCTAssertEqual(try partsNode(s).childNodes, nodes)
         SceneBuilder.apply(.light, to: s)
         check((0.96, 0.96, 0.97), 0.15)

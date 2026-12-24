@@ -48,7 +48,9 @@ public enum SceneBuilder {
             edge = color(0.15, 0.15, 0.15)
         case .dark:
             scene.background.contents = color(0.13, 0.13, 0.14)
-            edge = color(0.05, 0.05, 0.05)
+            // Light, or black parts would be lost on the dark background. Brighter than any side
+            // of a part without a color.
+            edge = color(0.85, 0.85, 0.85)
         }
         // All parts share one edge material.
         let parts = scene.rootNode.childNode(withName: partsNodeName, recursively: false)
