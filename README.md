@@ -97,9 +97,9 @@ swift scripts/make-icon.swift App/Assets.xcassets/AppIcon.appiconset
 
 ## Limits
 
-Opening a large file takes time, and nearly all of it goes into reading the STEP data. In an early test a
-47 MB file took 7.7 s to open, 6.7 s of that for reading, with a memory peak of 422 MB. A coarser mesh
-would barely help.
+Opening a large file takes time, and nearly all of it goes into reading the STEP data; a coarser mesh would
+barely help. Files are read one at a time. If a much smaller file is asked for while a large one is being read,
+the large one gives way and is read again from the start.
 
 Files above a size limit are not opened: the preview shows a message, and Finder keeps the ordinary icon.
 Dense models are drawn with a coarser mesh to stay within a triangle limit. Both limits are set in
@@ -107,7 +107,29 @@ Dense models are drawn with a coarser mesh to stay within a triangle limit. Both
 
 ### Tuned values
 
-_To be filled in after testing on real files._
+| | Preview | Thumbnail |
+|---|---|---|
+| `relativeDeflection` | 0.001 | 0.005 |
+| `maxTriangles` | 1,500,000 | 200,000 |
+| `maxFileBytes` | 500 MB | 6 MB |
+
+Measured on real files with the installed extensions, on a laptop running on battery. Preview time is from the
+start of `qlmanage -p` to the model on screen, about 0.45 s of which is the window opening. Thumbnail times above
+6 MB were taken before the limit was lowered from 50 MB. Memory is the peak of the preview process.
+
+| File | Preview | Memory | Thumbnail |
+|---|---|---|---|
+| 0.2 MB | 0.5 s | 107 MB | 0.3 s |
+| 2.0 MB | | | 0.4 s |
+| 3.9 MB | | | 0.7 s |
+| 4.7 MB | 0.7 s | 112 MB | 0.8 s |
+| 16.0 MB | 2.9 s | 120 MB | 5.1 s |
+| 17.5 MB | | | 2.2 s |
+| 27.7 MB | 2.7 s | 186 MB | 4.6 s |
+| 46.8 MB | 8.8 s | 318 MB | 16 s |
+
+Thumbnails are made at 3 to 8 MB per second, depending on the program that wrote the file. At the slowest rate
+6 MB takes about 2 s, hence the limit. The preview limits did not need a change.
 
 ## OpenCascade
 
