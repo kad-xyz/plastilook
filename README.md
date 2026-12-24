@@ -237,7 +237,8 @@ A `.3mf` model may have at most twice `maxTriangles` triangles, 3 million in the
 many vertices, and 10,000 parts. The meshes are not made coarser; above that the saved picture is shown, if there is
 one. If all edge lines together have more than `maxTriangles` points, the model is drawn without them. Files made to
 be slow are stopped too: a tag may have 1,000 attributes, a model part 1,000 declarations of namespaces, and a file ten
-elements, comments or pieces of text for every triangle of the limit, at most 20 million. Only XML in UTF-8 and UTF-16 is read, the encodings 3MF allows.
+elements, comments or pieces of text for every triangle of the limit, at most 20 million. Only XML in UTF-8 and
+UTF-16 is read, the encodings 3MF allows.
 
 Of STEP files only the colors of parts and bodies are read, not those of single faces.
 
