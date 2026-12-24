@@ -169,8 +169,7 @@ final class PlasticityLoaderTests: XCTestCase {
         XCTAssertEqual(model.unreadPartCount, 1)
     }
 
-    /// The part is drawn, only something about it or next to it is missing. If the reader rewords
-    /// a reason, this test fails.
+    /// The part is drawn, only something about it or next to it is missing.
     func testOnlyPartsCountAsUnread() throws {
         let colored: [Writer.Node] = [.init(kind: .group([1])), .init(kind: .part(mesh: 0), material: 0)]
         var camera = cube()
@@ -190,7 +189,8 @@ final class PlasticityLoaderTests: XCTestCase {
             XCTAssertEqual(model.unreadPartCount, 0, name)
         }
 
-        var picture = cube()
+        var picture = camera
+        picture.nodes = colored
         picture.thumbnail = try png()
         let output = try picture.build()
         let thumbnail = try XCTUnwrap(output.thumbnailChunk)
@@ -200,6 +200,19 @@ final class PlasticityLoaderTests: XCTestCase {
             XCTAssertEqual(model.partCount, 1)
             XCTAssertEqual(model.unreadPartCount, 0, "\(end - thumbnail.lowerBound)")
         }
+    }
+
+    func testEveryInstanceOfABrokenMeshCounts() throws {
+        var writer = cube()
+        writer.meshes.append(.cube)
+        writer.nodes = [
+            .init(kind: .group([1, 2, 3, 4])), .init(kind: .part(mesh: 0)), .init(kind: .part(mesh: 1)),
+            .init(kind: .instance(of: 2)), .init(kind: .instance(of: 2)),
+        ]
+        writer.replace("bufferViews", .index(writer.bufferView(mesh: 1, .positions)), "byteLength", with: 5)
+        let model = try load(writer)
+        XCTAssertEqual(model.partCount, 1)
+        XCTAssertEqual(model.unreadPartCount, 3)
     }
 
     /// The truncated chunk itself is not a part, the mesh that was in it is.
