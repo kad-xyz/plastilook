@@ -105,6 +105,23 @@ final class PlasticityLoaderTests: XCTestCase {
         XCTAssertEqual(model.boundsMax, [1000, 1000, 1000])
     }
 
+    /// An instance of a group with a part in it, each of the three moved along its own axis.
+    func testNestedTransformsAreScaledOnce() throws {
+        func moved(_ x: Double, _ y: Double, _ z: Double) -> [Double] {
+            [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, x, y, z, 1]
+        }
+        var writer = cube()
+        writer.nodes = [
+            .init(kind: .group([1, 3])),
+            .init(kind: .group([2]), transform: moved(2, 0, 0)),
+            .init(kind: .part(mesh: 0), transform: moved(0, 3, 0)),
+            .init(kind: .instance(of: 1), transform: moved(0, 0, 4)),
+        ]
+        let model = try load(writer)
+        XCTAssertEqual(model.parts.map { $0.positions[0] }, [[2000, 3000, 0], [2000, 3000, 4000]])
+        XCTAssertEqual(model.boundsMax, [3000, 4000, 5000])
+    }
+
     // MARK: - Color, camera
 
     func testColorConvertedToSRGB() throws {
