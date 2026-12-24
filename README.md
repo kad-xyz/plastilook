@@ -32,7 +32,8 @@ intact thumbnail:
 
 - wrong signature or unknown container version;
 - the file ends inside the header or the JSON, or has no JSON;
-- the JSON cannot be parsed;
+- the file has more than 1024 chunks;
+- the JSON cannot be parsed or is not an object;
 - there is no scene root;
 - a limit in `PlasticityLimits` is exceeded (except `maxDepth`, which only skips
   the deeper nodes);
@@ -68,8 +69,8 @@ Good to know when drawing:
 
 ## Not verified
 
-What was checked on real files is listed in [FORMAT.md](FORMAT.md). Not checked,
-because no sample has it:
+What was checked on real files is listed in [FORMAT.md](FORMAT.md). Not checked or
+not conclusive:
 
 - 32-bit indices, and primitives with 65 536 or more vertices. The declared type
   of the indices is used; without one, `uint32` is assumed from 65 536 vertices on.

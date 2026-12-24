@@ -7,7 +7,7 @@ public enum PlasticityError: Error, Equatable {
     /// The file ends before its header or JSON chunk does.
     case truncated
     case unsupportedContainerVersion(UInt32)
-    /// The JSON is unusable, there is no scene root, or a limit is exceeded.
+    /// The JSON is unusable, there is no scene root, there are too many chunks, or a limit is exceeded.
     case corrupt(String)
     case cancelled
 }
@@ -55,6 +55,7 @@ public struct PlasticityLimits: Sendable {
 /// Reading throws when the scene cannot be used at all:
 /// - the signature or the container version is wrong;
 /// - the file ends inside the header or the JSON chunk, or has no JSON chunk;
+/// - the file has more than 1024 chunks;
 /// - the JSON cannot be parsed or is not an object;
 /// - there is no scene root;
 /// - one of `PlasticityLimits` is exceeded, except `maxDepth`;
