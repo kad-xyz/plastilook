@@ -81,7 +81,7 @@ final class PreviewViewController: NSViewController, QLPreviewingController {
         shown = (model, scene)
         fitCamera()
 
-        let sceneView = SCNView(frame: view.bounds)
+        let sceneView = ModelView(frame: view.bounds)
         sceneView.antialiasingMode = .multisampling4X
         sceneView.scene = scene
         sceneView.pointOfView = scene.rootNode.childNode(
@@ -173,6 +173,12 @@ private final class PreviewRootView: NSView {
         super.viewDidChangeEffectiveAppearance()
         onAppearanceChange?()
     }
+}
+
+/// Quick Look forbids extension views to take the keyboard focus, and a click on a plain
+/// `SCNView` takes it.
+private final class ModelView: SCNView {
+    override var acceptsFirstResponder: Bool { false }
 }
 
 /// Lines of text on a translucent plate.
