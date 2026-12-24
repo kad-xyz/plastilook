@@ -1,0 +1,55 @@
+import AppKit
+import StepCore
+import SwiftUI
+
+struct ContentView: View {
+    let strings: UIStrings = .english
+
+    @Environment(\.openURL) private var openURL
+
+    // TODO(integration): verify on macOS 27 that this opens "Login Items & Extensions".
+    private static let settingsURL = URL(
+        string: "x-apple.systempreferences:com.apple.LoginItems-Settings.extension"
+    )!
+
+    private var version: String {
+        Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? ""
+    }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            Image(nsImage: NSApplication.shared.applicationIconImage)
+                .resizable()
+                .frame(width: 80, height: 80)
+                .accessibilityHidden(true)
+
+            Text(verbatim: "StepLook")
+                .font(.title.weight(.semibold))
+                .padding(.top, 4)
+
+            Text(verbatim: strings.appHint)
+                .foregroundStyle(.secondary)
+                .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
+                .padding(.top, 8)
+
+            Button {
+                openURL(Self.settingsURL)
+            } label: {
+                Text(verbatim: strings.openSettings)
+            }
+            .controlSize(.large)
+            .keyboardShortcut(.defaultAction)
+            .padding(.top, 16)
+
+            Spacer(minLength: 8)
+
+            Text(verbatim: "\(strings.versionLabel) \(version)")
+                .font(.caption)
+                .foregroundStyle(.tertiary)
+        }
+        .padding(.horizontal, 40)
+        .padding(.vertical, 20)
+        .frame(width: 460, height: 300)
+    }
+}
