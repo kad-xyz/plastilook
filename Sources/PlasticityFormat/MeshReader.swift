@@ -215,7 +215,7 @@ struct MeshReader {
 
     private static func spend(_ amount: Int, from remaining: inout Int, unit: String) throws {
         guard amount <= remaining else {
-            throw PlasticityError.corrupt("too many \(unit)")
+            throw PlasticityError.limitExceeded("too many \(unit)")
         }
         remaining -= amount
     }

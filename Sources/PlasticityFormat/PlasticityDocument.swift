@@ -107,9 +107,14 @@ public struct PlasticitySkipped: Sendable, Equatable {
     /// Name of the affected node; nil if it has none or the problem is not tied to a node.
     public var name: String?
     public var reason: String
+    /// How many visible occurrences are not in `instances` because of this. A group or an instance
+    /// that is dropped as a whole counts as one. 0 if every part is there, for example when only a
+    /// material, the camera or edge lines are unreadable.
+    public var missingParts: Int
 
-    public init(name: String?, reason: String) {
+    public init(name: String?, reason: String, missingParts: Int = 0) {
         self.name = name
         self.reason = reason
+        self.missingParts = missingParts
     }
 }

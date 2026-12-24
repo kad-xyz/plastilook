@@ -55,7 +55,7 @@ struct Scene {
     init(_ json: [String: Any], limits: PlasticityLimits) throws {
         let storedNodes = JSONValue.array(json["nodes"]) ?? []
         guard storedNodes.count <= limits.maxNodes else {
-            throw PlasticityError.corrupt("more than \(limits.maxNodes) nodes")
+            throw PlasticityError.limitExceeded("more than \(limits.maxNodes) nodes")
         }
         let nodes = storedNodes.map { Self.node($0) }
         let groups = (JSONValue.array(json["groups"]) ?? []).map { Self.group($0) }
@@ -226,7 +226,7 @@ struct SceneWalker {
     private mutating func visit(_ index: Int, context: Context) throws {
         visits += 1
         guard visits <= maxVisits else {
-            throw PlasticityError.corrupt("the scene expands to too many nodes")
+            throw PlasticityError.limitExceeded("the scene expands to too many nodes")
         }
         guard scene.nodes.indices.contains(index) else {
             if let parent = path.last?.node {
@@ -325,7 +325,7 @@ struct SceneWalker {
             return
         }
         guard parts.count < limits.maxInstances else {
-            throw PlasticityError.corrupt("more than \(limits.maxInstances) instances")
+            throw PlasticityError.limitExceeded("more than \(limits.maxInstances) instances")
         }
         parts.append(ScenePart(
             name: name,
@@ -341,11 +341,11 @@ struct SceneWalker {
         if scene.materials.indices.contains(material), case .color(let color) = scene.materials[material] {
             return color
         }
-        skip(node, "the material is unreadable")
+        skip(node, "the material is unreadable", missingParts: 0)
         return nil
     }
 
-    private mutating func skip(_ node: Int, _ reason: String) {
-        log.add(node: node, name: scene.nodes[node].name, reason: reason)
+    private mutating func skip(_ node: Int, _ reason: String, missingParts: Int = 1) {
+        log.add(node: node, name: scene.nodes[node].name, reason: reason, missingParts: missingParts)
     }
 }

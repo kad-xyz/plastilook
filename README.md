@@ -36,12 +36,15 @@ intact thumbnail:
 - the JSON cannot be parsed or is not an object;
 - there is no scene root;
 - a limit in `PlasticityLimits` is exceeded (except `maxDepth`, which only skips
-  the deeper nodes);
+  the deeper nodes); this is `limitExceeded`, the file itself may be fine;
 - cancellation.
 
 These are `PlasticityError` values. If the file cannot be opened, `read` throws
 the Foundation error. Everything else that is broken is listed in `skipped`, and
-the rest of the file is still returned. `PlasticityLimits` bounds the work and
+the rest of the file is still returned. `missingParts` of an entry says how many
+visible occurrences are not drawn because of it: 0 for an unreadable material,
+camera or edge lines, 1 for a group or an instance dropped as a whole.
+`PlasticityLimits` bounds the work and
 memory one file may cause; the size of the JSON is bounded before it is parsed,
 and the memory for meshes also relative to the size of the binary buffer.
 

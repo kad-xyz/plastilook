@@ -7,8 +7,10 @@ public enum PlasticityError: Error, Equatable {
     /// The file ends before its header or JSON chunk does.
     case truncated
     case unsupportedContainerVersion(UInt32)
-    /// The JSON is unusable, there is no scene root, there are too many chunks, or a limit is exceeded.
+    /// The JSON is unusable, there is no scene root, or there are too many chunks.
     case corrupt(String)
+    /// The file may be fine, but it needs more than `PlasticityLimits` allow.
+    case limitExceeded(String)
     case cancelled
 }
 
@@ -88,7 +90,7 @@ public enum PlasticityFile {
         if isCancelled() { throw PlasticityError.cancelled }
 
         guard container.json.count <= limits.maxJSONBytes else {
-            throw PlasticityError.corrupt("the JSON chunk is larger than \(limits.maxJSONBytes) bytes")
+            throw PlasticityError.limitExceeded("the JSON chunk is larger than \(limits.maxJSONBytes) bytes")
         }
         guard let parsed = try? JSONSerialization.jsonObject(with: container.json) else {
             throw PlasticityError.corrupt("the JSON chunk cannot be parsed")
@@ -119,7 +121,7 @@ public enum PlasticityFile {
 
     private static func checkFileSize(_ size: Int, limits: PlasticityLimits) throws {
         if Int64(size) > limits.maxFileBytes {
-            throw PlasticityError.corrupt("the file is larger than \(limits.maxFileBytes) bytes")
+            throw PlasticityError.limitExceeded("the file is larger than \(limits.maxFileBytes) bytes")
         }
     }
 
@@ -134,11 +136,17 @@ public enum PlasticityFile {
         isCancelled: () -> Bool
     ) throws {
         var reader = MeshReader(json: json, bin: bin, limits: limits)
-        // Index in the file to index in the document; nil marks an unreadable mesh.
-        var slots: [Int: Int?] = [:]
+        enum Slot {
+            /// Index in the document.
+            case mesh(Int)
+            /// Index of its entry in the log.
+            case unreadable(Int)
+        }
+        // By the index in the file.
+        var slots: [Int: Slot] = [:]
 
         for part in parts {
-            let slot: Int?
+            let slot: Slot
             if let known = slots[part.mesh] {
                 slot = known
             } else {
@@ -148,18 +156,20 @@ public enum PlasticityFile {
                     if let problem = result.edgeProblem {
                         log.add(name: part.name, reason: problem)
                     }
-                    slot = document.meshes.count
+                    slot = .mesh(document.meshes.count)
                     document.meshes.append(result.mesh)
                 } catch let error as Unreadable {
-                    log.add(name: part.name, reason: error.reason)
-                    slot = nil
+                    slot = .unreadable(log.add(name: part.name, reason: error.reason))
                 }
-                slots.updateValue(slot, forKey: part.mesh)
+                slots[part.mesh] = slot
             }
-            if let slot {
+            switch slot {
+            case .unreadable(let entry):
+                log.addMissingPart(toEntry: entry)
+            case .mesh(let index):
                 document.instances.append(PlasticityInstance(
                     name: part.name ?? "",
-                    meshIndex: slot,
+                    meshIndex: index,
                     transform: part.transform,
                     baseColor: part.baseColor
                 ))
@@ -194,7 +204,8 @@ struct Unreadable: Error {
     let reason: String
 }
 
-/// Collects `skipped` entries. A broken node that is drawn many times is reported once.
+/// Collects `skipped` entries. A broken node that is drawn many times is reported once, with
+/// the number of parts it misses.
 struct SkipLog {
     private struct Key: Hashable {
         let node: Int
@@ -202,19 +213,30 @@ struct SkipLog {
     }
 
     private(set) var entries: [PlasticitySkipped]
-    private var seen: Set<Key> = []
+    /// Index into `entries`.
+    private var seen: [Key: Int] = [:]
 
     init(entries: [PlasticitySkipped] = []) {
         self.entries = entries
     }
 
-    mutating func add(name: String?, reason: String) {
-        entries.append(PlasticitySkipped(name: name, reason: reason))
+    /// Returns the index of the new entry.
+    @discardableResult
+    mutating func add(name: String?, reason: String, missingParts: Int = 0) -> Int {
+        entries.append(PlasticitySkipped(name: name, reason: reason, missingParts: missingParts))
+        return entries.count - 1
     }
 
-    mutating func add(node: Int, name: String?, reason: String) {
-        if seen.insert(Key(node: node, reason: reason)).inserted {
-            add(name: name, reason: reason)
+    mutating func add(node: Int, name: String?, reason: String, missingParts: Int) {
+        let key = Key(node: node, reason: reason)
+        if let entry = seen[key] {
+            entries[entry].missingParts += missingParts
+        } else {
+            seen[key] = add(name: name, reason: reason, missingParts: missingParts)
         }
+    }
+
+    mutating func addMissingPart(toEntry entry: Int) {
+        entries[entry].missingParts += 1
     }
 }

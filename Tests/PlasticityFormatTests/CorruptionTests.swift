@@ -56,7 +56,7 @@ final class CorruptionTests: XCTestCase {
         XCTAssertNil(document.thumbnailPNG)
         XCTAssertEqual(document.skipped, [
             PlasticitySkipped(name: nil, reason: "the BIN chunk is truncated"),
-            PlasticitySkipped(name: "b", reason: "the POSITION buffer view is out of range")
+            PlasticitySkipped(name: "b", reason: "the POSITION buffer view is out of range", missingParts: 1)
         ])
 
         // Right before the thumbnail, then inside it.
@@ -125,7 +125,7 @@ final class CorruptionTests: XCTestCase {
         XCTAssertEqual(document.meshes.count, 1)
         XCTAssertEqual(document.meshes.first?.positions, Writer.Mesh.triangle.positions)
         XCTAssertEqual(document.skipped, [
-            PlasticitySkipped(name: "a", reason: "the NORMAL buffer view is out of range")
+            PlasticitySkipped(name: "a", reason: "the NORMAL buffer view is out of range", missingParts: 1)
         ])
     }
 
@@ -164,7 +164,7 @@ final class CorruptionTests: XCTestCase {
             let document = try PlasticityFile.read(writer.build().data)
             XCTAssertEqual(document.instances.map(\.name), ["b"])
             XCTAssertEqual(document.skipped, [
-                PlasticitySkipped(name: "a", reason: "the type of the indices is unknown")
+                PlasticitySkipped(name: "a", reason: "the type of the indices is unknown", missingParts: 1)
             ])
         }
     }
@@ -180,7 +180,7 @@ final class CorruptionTests: XCTestCase {
             writer.replace("bufferViews", .index(writer.bufferView(mesh: mesh, .indices)), "type", with: "uint32")
             let document = try PlasticityFile.read(writer.build().data)
             XCTAssertEqual(document.instances.map(\.name), [good])
-            XCTAssertEqual(document.skipped, [PlasticitySkipped(name: bad, reason: reason)])
+            XCTAssertEqual(document.skipped, [PlasticitySkipped(name: bad, reason: reason, missingParts: 1)])
         }
     }
 
@@ -192,7 +192,7 @@ final class CorruptionTests: XCTestCase {
         let document = try PlasticityFile.read(writer.build().data)
         XCTAssertEqual(document.instances.map(\.name), ["b"])
         XCTAssertEqual(document.skipped, [
-            PlasticitySkipped(name: "a", reason: "the length of indices is not a whole number of triangles")
+            PlasticitySkipped(name: "a", reason: "the length of indices is not a whole number of triangles", missingParts: 1)
         ])
     }
 
@@ -236,7 +236,7 @@ final class CorruptionTests: XCTestCase {
         let document = try PlasticityFile.read(writer.build().data)
         XCTAssertEqual(document.instances.map(\.name), ["b"])
         XCTAssertEqual(document.skipped, [
-            PlasticitySkipped(name: "a", reason: "index 8 is out of range for 8 vertices")
+            PlasticitySkipped(name: "a", reason: "index 8 is out of range for 8 vertices", missingParts: 1)
         ])
     }
 
@@ -247,15 +247,15 @@ final class CorruptionTests: XCTestCase {
         var document = try PlasticityFile.read(writer.build().data)
         XCTAssertEqual(document.instances.count, 0)
         XCTAssertEqual(document.skipped, [
-            PlasticitySkipped(name: "a", reason: "POSITION and NORMAL differ in length"),
-            PlasticitySkipped(name: "b", reason: "a vertex position is not finite")
+            PlasticitySkipped(name: "a", reason: "POSITION and NORMAL differ in length", missingParts: 1),
+            PlasticitySkipped(name: "b", reason: "a vertex position is not finite", missingParts: 1)
         ])
 
         writer = Fixtures.cube()
         writer.meshes[0].indices.removeLast()
         document = try PlasticityFile.read(writer.build().data)
         XCTAssertEqual(document.skipped, [
-            PlasticitySkipped(name: "cube", reason: "the length of indices is not a whole number of triangles")
+            PlasticitySkipped(name: "cube", reason: "the length of indices is not a whole number of triangles", missingParts: 1)
         ])
     }
 
@@ -281,9 +281,54 @@ final class CorruptionTests: XCTestCase {
             writer.replace("bufferViews", .index(writer.bufferView(mesh: 0, .positions)), .key(key), with: value)
             let document = try PlasticityFile.read(writer.build().data)
             XCTAssertEqual(document.instances.count, 0)
-            XCTAssertEqual(document.skipped, [PlasticitySkipped(name: "cube", reason: reason)], "\(key) \(value)")
+            XCTAssertEqual(document.skipped, [PlasticitySkipped(name: "cube", reason: reason, missingParts: 1)], "\(key) \(value)")
         }
         XCTAssertLessThan(Date().timeIntervalSince(start), 1)
+    }
+
+    func testEveryMissingOccurrenceIsCounted() throws {
+        var writer = Fixtures.twoParts()
+        writer.nodes = [
+            .init(kind: .group([1, 2, 3, 4])),
+            .init(kind: .part(mesh: 0), name: "a"),
+            .init(kind: .part(mesh: 1), name: "b"),
+            .init(kind: .instance(of: 1)),
+            .init(kind: .instance(of: 1))
+        ]
+        writer.replace("bufferViews", .index(writer.bufferView(mesh: 0, .normals)), "byteOffset", with: 1_000_000)
+        var document = try PlasticityFile.read(writer.build().data)
+        XCTAssertEqual(document.instances.map(\.name), ["b"])
+        XCTAssertEqual(document.skipped, [
+            PlasticitySkipped(name: "a", reason: "the NORMAL buffer view is out of range", missingParts: 3)
+        ])
+
+        // The same for a node that cannot be used.
+        writer = Fixtures.twoParts()
+        writer.nodes = [
+            .init(kind: .group([1, 2, 3])),
+            .init(kind: .part(mesh: 0), name: "a"),
+            .init(kind: .part(mesh: 1), name: "b"),
+            .init(kind: .instance(of: 1))
+        ]
+        writer.replace("nodes", 1, "item", with: 50)
+        document = try PlasticityFile.read(writer.build().data)
+        XCTAssertEqual(document.instances.map(\.name), ["b"])
+        XCTAssertEqual(document.skipped, [
+            PlasticitySkipped(name: "a", reason: "the item is unreadable", missingParts: 2)
+        ])
+    }
+
+    /// The material is reported once, and both parts are drawn.
+    func testBrokenMaterialMissesNoPart() throws {
+        var writer = Fixtures.cube()
+        writer.nodes = [
+            .init(kind: .group([1, 2])),
+            .init(kind: .part(mesh: 0), name: "a", material: 9),
+            .init(kind: .instance(of: 1))
+        ]
+        let document = try PlasticityFile.read(writer.build().data)
+        XCTAssertEqual(document.instances.count, 2)
+        XCTAssertEqual(document.skipped, [PlasticitySkipped(name: "a", reason: "the material is unreadable")])
     }
 
     func testBrokenMeshesButIntactThumbnail() throws {
@@ -322,11 +367,11 @@ final class CorruptionTests: XCTestCase {
         XCTAssertEqual(document.instances.map(\.name), ["good"])
         // Scene problems come first, mesh problems after them.
         XCTAssertEqual(document.skipped, [
-            PlasticitySkipped(name: "no item", reason: "the item is unreadable"),
-            PlasticitySkipped(name: "bad matrix", reason: "the transform is unreadable"),
-            PlasticitySkipped(name: "no group", reason: "the group is unreadable"),
-            PlasticitySkipped(name: "root", reason: "a child node index is out of range"),
-            PlasticitySkipped(name: "no mesh", reason: "the mesh index is out of range")
+            PlasticitySkipped(name: "no item", reason: "the item is unreadable", missingParts: 1),
+            PlasticitySkipped(name: "bad matrix", reason: "the transform is unreadable", missingParts: 1),
+            PlasticitySkipped(name: "no group", reason: "the group is unreadable", missingParts: 1),
+            PlasticitySkipped(name: "root", reason: "a child node index is out of range", missingParts: 2),
+            PlasticitySkipped(name: "no mesh", reason: "the mesh index is out of range", missingParts: 1)
         ])
     }
 
@@ -340,7 +385,7 @@ final class CorruptionTests: XCTestCase {
         ])
         var document = try PlasticityFile.read(groupInItself.build().data)
         XCTAssertEqual(document.instances.map(\.name), ["part"])
-        XCTAssertEqual(document.skipped, [PlasticitySkipped(name: "loop", reason: "cycle")])
+        XCTAssertEqual(document.skipped, [PlasticitySkipped(name: "loop", reason: "cycle", missingParts: 1)])
 
         let instanceOfItself = PlasticityWriter(meshes: [.cube], nodes: [
             .init(kind: .group([1, 2]), name: "root"),
@@ -349,7 +394,7 @@ final class CorruptionTests: XCTestCase {
         ])
         document = try PlasticityFile.read(instanceOfItself.build().data)
         XCTAssertEqual(document.instances.map(\.name), ["part"])
-        XCTAssertEqual(document.skipped, [PlasticitySkipped(name: "self", reason: "cycle")])
+        XCTAssertEqual(document.skipped, [PlasticitySkipped(name: "self", reason: "cycle", missingParts: 1)])
 
         let instanceOfAncestor = PlasticityWriter(meshes: [.cube], nodes: [
             .init(kind: .group([1, 2]), name: "root"),
@@ -358,7 +403,7 @@ final class CorruptionTests: XCTestCase {
         ])
         document = try PlasticityFile.read(instanceOfAncestor.build().data)
         XCTAssertEqual(document.instances.map(\.name), ["part"])
-        XCTAssertEqual(document.skipped, [PlasticitySkipped(name: "root", reason: "cycle")])
+        XCTAssertEqual(document.skipped, [PlasticitySkipped(name: "root", reason: "cycle", missingParts: 1)])
     }
 
     func testDeepNestingIsSkipped() throws {
@@ -375,7 +420,7 @@ final class CorruptionTests: XCTestCase {
 
         document = try PlasticityFile.read(chain(groups: 70))
         XCTAssertEqual(document.instances.count, 0)
-        XCTAssertEqual(document.skipped, [PlasticitySkipped(name: "group 65", reason: "too deep")])
+        XCTAssertEqual(document.skipped, [PlasticitySkipped(name: "group 65", reason: "too deep", missingParts: 1)])
     }
 
     /// Thirty levels of two instances each: a billion paths that never reach a part.
@@ -392,7 +437,7 @@ final class CorruptionTests: XCTestCase {
         assertRead(
             data,
             limits: PlasticityLimits(maxNodes: 100, maxInstances: 1000),
-            throws: .corrupt("the scene expands to too many nodes")
+            throws: .limitExceeded("the scene expands to too many nodes")
         )
     }
 
@@ -400,10 +445,10 @@ final class CorruptionTests: XCTestCase {
 
     func testLimitsAreEnforced() throws {
         let data = try Fixtures.twoParts().build().data
-        assertRead(data, limits: PlasticityLimits(maxNodes: 2), throws: .corrupt("more than 2 nodes"))
-        assertRead(data, limits: PlasticityLimits(maxInstances: 1), throws: .corrupt("more than 1 instances"))
-        assertRead(data, limits: PlasticityLimits(maxTotalTriangles: 12), throws: .corrupt("too many triangles"))
-        assertRead(data, limits: PlasticityLimits(maxFileBytes: 100), throws: .corrupt("the file is larger than 100 bytes"))
+        assertRead(data, limits: PlasticityLimits(maxNodes: 2), throws: .limitExceeded("more than 2 nodes"))
+        assertRead(data, limits: PlasticityLimits(maxInstances: 1), throws: .limitExceeded("more than 1 instances"))
+        assertRead(data, limits: PlasticityLimits(maxTotalTriangles: 12), throws: .limitExceeded("too many triangles"))
+        assertRead(data, limits: PlasticityLimits(maxFileBytes: 100), throws: .limitExceeded("the file is larger than 100 bytes"))
 
         let exact = PlasticityLimits(
             maxFileBytes: Int64(data.count), maxNodes: 3, maxDepth: 1, maxInstances: 2, maxTotalTriangles: 13
@@ -421,7 +466,7 @@ final class CorruptionTests: XCTestCase {
         assertRead(
             output.data,
             limits: PlasticityLimits(maxJSONBytes: size - 1),
-            throws: .corrupt("the JSON chunk is larger than \(size - 1) bytes")
+            throws: .limitExceeded("the JSON chunk is larger than \(size - 1) bytes")
         )
     }
 
@@ -436,7 +481,7 @@ final class CorruptionTests: XCTestCase {
         // A fourth vertex that no triangle uses.
         writer.meshes[0].positions.append(SIMD3<Float>(1, 1, 0))
         writer.meshes[0].normals.append(SIMD3<Float>(0, 0, 1))
-        assertRead(try writer.build().data, limits: limits, throws: .corrupt("too many vertices"))
+        assertRead(try writer.build().data, limits: limits, throws: .limitExceeded("too many vertices"))
     }
 
     func testEdgeVertexBudgetFollowsTriangleLimit() throws {
@@ -456,7 +501,7 @@ final class CorruptionTests: XCTestCase {
         ])
 
         writer.meshes[0].edgeVertices.append(SIMD3<Float>(0, 1, 0))
-        assertRead(try writer.build().data, limits: limits, throws: .corrupt("too many edge vertices"))
+        assertRead(try writer.build().data, limits: limits, throws: .limitExceeded("too many edge vertices"))
     }
 
     /// The cube decodes to 784 bytes from a buffer of 570.
@@ -509,7 +554,7 @@ final class CorruptionTests: XCTestCase {
         XCTAssertEqual(document.meshes.map(\.indices), [Writer.Mesh.cube.indices, Writer.Mesh.cube.indices])
     }
 
-    private static let tooManyBytes = PlasticityError.corrupt("too many decoded bytes for the size of the BIN chunk")
+    private static let tooManyBytes = PlasticityError.limitExceeded("too many decoded bytes for the size of the BIN chunk")
 
     /// A triangle primitive that refers to the buffer views of `mesh`.
     private static func triangles(of mesh: Int, in writer: PlasticityWriter) -> [String: Any] {
