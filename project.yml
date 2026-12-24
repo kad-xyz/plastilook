@@ -1,0 +1,115 @@
+name: StepLook
+
+options:
+  bundleIdPrefix: local.steplook
+  deploymentTarget:
+    macOS: "15.0"
+  createIntermediateGroups: true
+
+# Team and signing identity. Copy Local.xcconfig.example to Local.xcconfig first.
+# Applies to every target; do not set DEVELOPMENT_TEAM or CODE_SIGN_IDENTITY below,
+# settings in this file win over the xcconfig.
+configFiles:
+  Debug: Local.xcconfig
+  Release: Local.xcconfig
+
+settings:
+  base:
+    MARKETING_VERSION: "1.0.0"
+    CURRENT_PROJECT_VERSION: "1"
+    ARCHS: arm64
+    SWIFT_VERSION: "5.0"
+    CODE_SIGN_STYLE: Manual
+    PROVISIONING_PROFILE_SPECIFIER: ""
+    ENABLE_HARDENED_RUNTIME: YES
+    # The committed plists are used as they are, through INFOPLIST_FILE.
+    # An `info:` block would overwrite them.
+    GENERATE_INFOPLIST_FILE: NO
+
+packages:
+  StepCore:
+    path: StepCore
+
+targets:
+  StepLook:
+    type: application
+    platform: macOS
+    sources:
+      - App
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: local.steplook.app
+        INFOPLIST_FILE: App/Info.plist
+        CODE_SIGN_ENTITLEMENTS: App/App.entitlements
+    dependencies:
+      - package: StepCore
+        product: StepCore
+      - target: StepLookPreview
+        embed: true
+      - target: StepLookThumbnail
+        embed: true
+
+  StepLookPreview:
+    type: app-extension
+    platform: macOS
+    sources:
+      - Preview
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: local.steplook.app.preview
+        INFOPLIST_FILE: Preview/Info.plist
+        CODE_SIGN_ENTITLEMENTS: Preview/Preview.entitlements
+        SKIP_INSTALL: YES
+    dependencies:
+      - package: StepCore
+        product: StepCore
+
+  StepLookThumbnail:
+    type: app-extension
+    platform: macOS
+    sources:
+      - Thumbnail
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: local.steplook.app.thumbnail
+        INFOPLIST_FILE: Thumbnail/Info.plist
+        CODE_SIGN_ENTITLEMENTS: Thumbnail/Thumbnail.entitlements
+        SKIP_INSTALL: YES
+    dependencies:
+      - package: StepCore
+        product: StepCore
+
+  # A bundle without a host application: an extension cannot host tests, so the one file
+  # under test is compiled into the bundle.
+  StepLookTests:
+    type: bundle.unit-test
+    platform: macOS
+    sources:
+      - AppTests
+      - path: Preview/PreviewLoader.swift
+      - path: StepCore/Tests/StepCoreTests/Fixtures
+        type: folder
+        buildPhase: resources
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: local.steplook.app.tests
+        GENERATE_INFOPLIST_FILE: YES
+        ENABLE_HARDENED_RUNTIME: NO
+    dependencies:
+      - package: StepCore
+        product: StepCore
+
+schemes:
+  StepLook:
+    build:
+      targets:
+        StepLook: all
+        StepLookTests: [test]
+    run:
+      config: Debug
+    test:
+      config: Debug
+      targets:
+        - StepLookTests
+    archive:
+      config: Release
