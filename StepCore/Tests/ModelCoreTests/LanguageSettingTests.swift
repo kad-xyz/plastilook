@@ -1,5 +1,5 @@
 import XCTest
-@testable import StepCore
+@testable import ModelCore
 
 final class LanguageSettingTests: XCTestCase {
     func testDefaultLanguageIsEnglish() throws {

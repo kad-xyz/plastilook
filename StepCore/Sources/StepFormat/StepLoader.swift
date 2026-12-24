@@ -1,4 +1,5 @@
 import Foundation
+import ModelCore
 import os
 import simd
 
@@ -20,14 +21,14 @@ public enum StepLoader {
 
     /// Blocks until the model is ready; do not call on the main thread.
     /// `isCancelled` is polled while waiting for other loads, while the file is read and between
-    /// parts, possibly from several threads; once it returns true, `StepError.cancelled` is thrown.
+    /// parts, possibly from several threads; once it returns true, `ModelError.cancelled` is thrown.
     /// Only the parsing at the start of reading cannot be interrupted.
     public static func load(
         _ url: URL,
         options: MeshOptions,
         isCancelled: @Sendable () -> Bool = { false }
     ) throws -> Model {
-        if isCancelled() { throw StepError.cancelled }
+        if isCancelled() { throw ModelError.cancelled }
         let size = try check(url, maxBytes: options.maxFileBytes)
         let document = try open(url, size: size, isCancelled: isCancelled)
 
@@ -44,8 +45,8 @@ public enum StepLoader {
             triangles = try document.mesh(deflection: deflection, angle: angle, isCancelled: isCancelled)
             isApproximate = true
         }
-        guard triangles > 0 else { throw StepError.empty }
-        if triangles > options.maxTriangles * maxTriangleExcess { throw StepError.tooLarge }
+        guard triangles > 0 else { throw ModelError.empty }
+        if triangles > options.maxTriangles * maxTriangleExcess { throw ModelError.tooLarge }
 
         let parts = try document.parts(isCancelled: isCancelled)
         var low = SIMD3(repeating: Float.infinity), high = -low
@@ -73,7 +74,7 @@ public enum StepLoader {
 
     private enum Stop { case cancelled, gaveWay }
 
-    /// Waits for its turn, then calls `read`, which throws `StepError.cancelled` when `shouldStop`
+    /// Waits for its turn, then calls `read`, which throws `ModelError.cancelled` when `shouldStop`
     /// returns true.
     ///
     /// Finder does not cancel the load of a file that is no longer shown. Such a load must not hold
@@ -88,10 +89,10 @@ public enum StepLoader {
     ) throws -> Output {
         var interruptions = 0
         while true {
-            guard lock.lock(size: size, unless: isCancelled) else { throw StepError.cancelled }
+            guard lock.lock(size: size, unless: isCancelled) else { throw ModelError.cancelled }
             do {
                 defer { lock.unlock() }
-                if isCancelled() { throw StepError.cancelled }
+                if isCancelled() { throw ModelError.cancelled }
                 // Giving way before the read wastes nothing, so it is not counted.
                 if !lock.shouldGiveWay {
                     let mayStop = interruptions < maxInterruptions
@@ -110,13 +111,13 @@ public enum StepLoader {
                             stop.withLock { $0 = $0 ?? reason }
                             return true
                         })
-                    } catch StepError.cancelled where stop.withLock({ $0 == .gaveWay }) {
+                    } catch ModelError.cancelled where stop.withLock({ $0 == .gaveWay }) {
                         interruptions += 1
                     }
                 }
             }
             guard lock.waitUntilIdle(for: quietPeriod, unless: isCancelled) else {
-                throw StepError.cancelled
+                throw ModelError.cancelled
             }
         }
     }
@@ -128,23 +129,23 @@ public enum StepLoader {
             let file = try FileHandle(forReadingFrom: url)
             defer { try? file.close() }
             let size = try file.seekToEnd()
-            if size == 0 { throw StepError.empty }
-            if size > UInt64(max(maxBytes, 0)) { throw StepError.tooLarge }
+            if size == 0 { throw ModelError.empty }
+            if size > UInt64(max(maxBytes, 0)) { throw ModelError.tooLarge }
 
             try file.seek(toOffset: 0)
             let head = try file.read(upToCount: 256) ?? Data()
-            guard head.range(of: Data("ISO-10303-21".utf8)) != nil else { throw StepError.notStep }
+            guard head.range(of: Data("ISO-10303-21".utf8)) != nil else { throw ModelError.notStep }
 
             // A file cut between two records may still be read, with some parts missing.
             // The end mark is not always last: signatures may follow it.
             try file.seek(toOffset: size - min(size, 65536))
             let tail = try file.readToEnd() ?? Data()
-            guard tail.range(of: Data("END-ISO-10303-21".utf8)) != nil else { throw StepError.damaged }
+            guard tail.range(of: Data("END-ISO-10303-21".utf8)) != nil else { throw ModelError.damaged }
             return size
-        } catch let error as StepError {
+        } catch let error as ModelError {
             throw error
         } catch {
-            throw StepError.damaged
+            throw ModelError.damaged
         }
     }
 }

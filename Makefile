@@ -9,7 +9,7 @@ THUMB_ID   := local.steplook.app.thumbnail
 LSREGISTER := /System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister
 
 # `make fixtures` also needs FIXTURES_ENV: the folder of a uv project with CadQuery installed.
-FIXTURES_DIR := $(CURDIR)/StepCore/Tests/StepCoreTests/Fixtures
+FIXTURES_DIR := $(CURDIR)/StepCore/Tests/StepFormatTests/Fixtures
 
 # Copies in the build folder shadow the installed app or outlive it.
 UNREGISTER_BUILDS = for app in "$(BUILT_APP)" "$(DEBUG_APP)"; do \

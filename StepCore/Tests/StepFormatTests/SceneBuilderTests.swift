@@ -1,7 +1,8 @@
 import SceneKit
 import XCTest
 import simd
-@testable import StepCore
+import ModelCore
+import StepFormat
 
 final class SceneBuilderTests: XCTestCase {
     func testSceneHasNodePerPartWithColors() throws {

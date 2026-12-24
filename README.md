@@ -90,6 +90,11 @@ The saved language choice stays behind, in the app group container in `~/Library
 
 ## Development
 
+The Swift package in `StepCore/` has two modules. `ModelCore` holds everything that does not depend on a file
+format: the model, the scene, the thumbnail renderer, the interface strings and the format registry. `StepFormat`
+reads STEP files and is the only module that uses OpenCascade. The formats the app and both extensions know are
+listed in `Shared/AppFormats.swift`; each one is a `ModelFormat` with its file types and a reader.
+
 | Command | What it does |
 |---|---|
 | `make project` | generates `StepLook.xcodeproj` from `project.yml` |
@@ -121,7 +126,7 @@ where Finder keeps the ordinary icon while the preview still works.
 
 Dense models are drawn with a coarser mesh. That does not always help, flat faces cannot get coarser: a model that
 still has more than three times `maxTriangles` is refused like a file that is too large. The limits are set in
-`MeshOptions` in `StepCore/Sources/StepCore/Model.swift`.
+`MeshOptions` in `StepCore/Sources/ModelCore/Model.swift`.
 
 Only the colors of parts and bodies are read, not those of single faces.
 

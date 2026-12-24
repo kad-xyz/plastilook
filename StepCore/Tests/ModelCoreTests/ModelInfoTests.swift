@@ -1,5 +1,5 @@
 import XCTest
-import StepCore
+import ModelCore
 
 final class ModelInfoTests: XCTestCase {
     func testDimensionsTrimZerosOneDecimal() {
@@ -36,11 +36,11 @@ final class ModelInfoTests: XCTestCase {
     }
 
     func testErrorMessages() {
-        XCTAssertEqual(StepError.empty.message(), "No geometry in file")
-        XCTAssertEqual(StepError.notStep.message(), "Not a STEP file")
-        XCTAssertEqual(StepError.damaged.message(), "File is damaged or incomplete")
-        XCTAssertEqual(StepError.tooLarge.message(), "File is too large to preview")
-        XCTAssertEqual(StepError.cancelled.message(), "")
+        XCTAssertEqual(ModelError.empty.message(), "No geometry in file")
+        XCTAssertEqual(ModelError.notStep.message(), "Not a STEP file")
+        XCTAssertEqual(ModelError.damaged.message(), "File is damaged or incomplete")
+        XCTAssertEqual(ModelError.tooLarge.message(), "File is too large to preview")
+        XCTAssertEqual(ModelError.cancelled.message(), "")
     }
 
     func testShowInDockString() {
@@ -52,7 +52,7 @@ final class ModelInfoTests: XCTestCase {
         XCTAssertEqual(ModelInfo.dimensions(m, .russian), "120 × 80 × 35.5 мм")
         XCTAssertEqual(ModelInfo.parts(m, .russian), "Деталей: 12")
         XCTAssertEqual(ModelInfo.triangles(m, .russian), "Треугольников: 48\u{00A0}210")
-        XCTAssertEqual(StepError.damaged.message(.russian), "Файл повреждён или не дочитывается")
+        XCTAssertEqual(ModelError.damaged.message(.russian), "Файл повреждён или не дочитывается")
         XCTAssertEqual(UIStrings.russian.showInDock, "Показывать в Dock и строке меню")
     }
 

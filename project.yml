@@ -36,6 +36,7 @@ targets:
     platform: macOS
     sources:
       - App
+      - Shared
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: local.steplook.app
@@ -43,7 +44,9 @@ targets:
         CODE_SIGN_ENTITLEMENTS: App/App.entitlements
     dependencies:
       - package: StepCore
-        product: StepCore
+        product: ModelCore
+      - package: StepCore
+        product: StepFormat
       - target: StepLookPreview
         embed: true
       - target: StepLookThumbnail
@@ -54,6 +57,7 @@ targets:
     platform: macOS
     sources:
       - Preview
+      - Shared
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: local.steplook.app.preview
@@ -62,13 +66,16 @@ targets:
         SKIP_INSTALL: YES
     dependencies:
       - package: StepCore
-        product: StepCore
+        product: ModelCore
+      - package: StepCore
+        product: StepFormat
 
   StepLookThumbnail:
     type: app-extension
     platform: macOS
     sources:
       - Thumbnail
+      - Shared
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: local.steplook.app.thumbnail
@@ -77,7 +84,9 @@ targets:
         SKIP_INSTALL: YES
     dependencies:
       - package: StepCore
-        product: StepCore
+        product: ModelCore
+      - package: StepCore
+        product: StepFormat
 
   # A bundle without a host application: an extension cannot host tests, so the files
   # under test are compiled into the bundle.
@@ -87,9 +96,10 @@ targets:
     sources:
       - AppTests
       - path: Preview/PreviewLoader.swift
+      - path: Shared/AppFormats.swift
       - path: App/DockSetting.swift
       - path: Thumbnail/SerialJobs.swift
-      - path: StepCore/Tests/StepCoreTests/Fixtures
+      - path: StepCore/Tests/StepFormatTests/Fixtures
         type: folder
         buildPhase: resources
     settings:
@@ -99,7 +109,9 @@ targets:
         ENABLE_HARDENED_RUNTIME: NO
     dependencies:
       - package: StepCore
-        product: StepCore
+        product: ModelCore
+      - package: StepCore
+        product: StepFormat
 
 schemes:
   StepLook:

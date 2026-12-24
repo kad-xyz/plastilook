@@ -1,11 +1,12 @@
 import Foundation
+import ModelCore
 import OCCTSwift
 import simd
 
 /// The CAD kernel behind `StepLoader`. OpenCascade is used in this file only.
 protocol StepBackend {
     /// Reads the file, polling `isCancelled` while doing so.
-    /// Throws `StepError.cancelled`, `.damaged` or `.empty`.
+    /// Throws `ModelError.cancelled`, `.damaged` or `.empty`.
     func open(_ url: URL, isCancelled: @Sendable () -> Bool) throws -> any StepDocument
 }
 
@@ -30,12 +31,12 @@ struct OCCTBackend: StepBackend {
             do {
                 document = try Document.load(from: url, progress: CancelCheck(isCancelled))
             } catch ImportError.cancelled {
-                throw StepError.cancelled
+                throw ModelError.cancelled
             } catch DocumentError.exchangeFailed(_, .done) {
                 // Parsed without errors, but there was nothing to transfer.
-                throw StepError.empty
+                throw ModelError.empty
             } catch {
-                throw StepError.damaged
+                throw ModelError.damaged
             }
             return OCCTDocument(document, fileName: url.deletingPathExtension().lastPathComponent)
         }
@@ -147,7 +148,7 @@ private final class OCCTDocument: StepDocument {
         var counts: [Int64: Int] = [:]
         for (id, groups) in definitions {
             for group in groups {
-                if isCancelled() { throw StepError.cancelled }
+                if isCancelled() { throw ModelError.cancelled }
                 group.mesh = group.shape.mesh(parameters: parameters)
                 counts[id, default: 0] += group.mesh?.triangleCount ?? 0
             }
@@ -159,7 +160,7 @@ private final class OCCTDocument: StepDocument {
         var geometry: [Int64: [(color: SIMD4<Float>?, Geometry)]] = [:]
         var result: [Part] = []
         for leaf in leaves {
-            if isCancelled() { throw StepError.cancelled }
+            if isCancelled() { throw ModelError.cancelled }
             if geometry[leaf.definition] == nil {
                 geometry[leaf.definition] = (definitions[leaf.definition] ?? []).compactMap { group in
                     guard let mesh = group.mesh, mesh.triangleCount > 0 else { return nil }

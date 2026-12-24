@@ -1,7 +1,7 @@
-import StepCore
+import ModelCore
 import XCTest
 
-/// `PreviewLoader.swift` is compiled into this bundle, see project.yml.
+/// `PreviewLoader.swift` and `AppFormats.swift` are compiled into this bundle, see project.yml.
 final class PreviewLoaderTests: XCTestCase {
     @MainActor
     func testCancelledLoadDoesNotDeliver() async throws {
@@ -61,6 +61,21 @@ final class PreviewLoaderTests: XCTestCase {
                 XCTAssertEqual(error, .damaged)
             } else {
                 XCTFail("a truncated file must not load")
+            }
+            done.fulfill()
+        }
+        await fulfillment(of: [done], timeout: 10)
+    }
+
+    @MainActor
+    func testFileOfUnknownFormatIsNotRead() async throws {
+        let loader = PreviewLoader(registry: FormatRegistry([]))
+        let done = expectation(description: "done")
+        loader.load(try fixture("box")) { result in
+            if case .failure(let error) = result {
+                XCTAssertEqual(error, .notStep)
+            } else {
+                XCTFail("there is no format to read the file with")
             }
             done.fulfill()
         }

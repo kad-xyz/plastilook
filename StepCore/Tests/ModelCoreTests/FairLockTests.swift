@@ -1,5 +1,5 @@
 import XCTest
-@testable import StepCore
+@testable import ModelCore
 
 final class FairLockTests: XCTestCase {
     /// Quick Look reads a neighbor of the shown file ahead; it must not overtake the shown one.

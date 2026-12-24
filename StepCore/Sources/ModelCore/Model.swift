@@ -1,3 +1,5 @@
+import Foundation
+
 public struct Part: Sendable {
     public var name: String
     /// RGBA 0…1 in sRGB; nil when the file has no color for the part.
@@ -27,6 +29,18 @@ public struct Part: Sendable {
     }
 }
 
+/// Where to look at the model from at first, in world space.
+public struct InitialView: Sendable, Equatable {
+    /// From the camera to the model.
+    public var direction: SIMD3<Float>
+    public var up: SIMD3<Float>
+
+    public init(direction: SIMD3<Float>, up: SIMD3<Float>) {
+        self.direction = direction
+        self.up = up
+    }
+}
+
 public struct Model: Sendable {
     public var parts: [Part]
     /// Millimeters.
@@ -37,6 +51,14 @@ public struct Model: Sendable {
     public var partCount: Int
     /// The mesh was coarsened to fit the triangle limit.
     public var isApproximate: Bool
+    /// nil when the file has no camera.
+    public var initialView: InitialView?
+    /// The program that wrote the file, with its version.
+    public var sourceLine: String?
+    /// A picture of the model saved in the file, PNG.
+    public var fallbackImage: Data?
+    /// Parts of the file that could not be read and are missing from `parts`.
+    public var unreadPartCount: Int
 
     public var triangleCount: Int {
         parts.reduce(0) { $0 + $1.indices.count / 3 }
@@ -47,13 +69,21 @@ public struct Model: Sendable {
         boundsMin: SIMD3<Double>,
         boundsMax: SIMD3<Double>,
         partCount: Int,
-        isApproximate: Bool
+        isApproximate: Bool,
+        initialView: InitialView? = nil,
+        sourceLine: String? = nil,
+        fallbackImage: Data? = nil,
+        unreadPartCount: Int = 0
     ) {
         self.parts = parts
         self.boundsMin = boundsMin
         self.boundsMax = boundsMax
         self.partCount = partCount
         self.isApproximate = isApproximate
+        self.initialView = initialView
+        self.sourceLine = sourceLine
+        self.fallbackImage = fallbackImage
+        self.unreadPartCount = unreadPartCount
     }
 }
 
@@ -78,6 +108,6 @@ public struct MeshOptions: Sendable {
         relativeDeflection: 0.005, maxTriangles: 200_000, maxFileBytes: 6 * 1024 * 1024)
 }
 
-public enum StepError: Error, Equatable {
+public enum ModelError: Error, Equatable {
     case notStep, damaged, empty, tooLarge, cancelled
 }

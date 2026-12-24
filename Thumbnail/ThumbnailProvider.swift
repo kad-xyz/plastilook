@@ -1,8 +1,8 @@
 import CoreGraphics
 import Foundation
+import ModelCore
 import os
 import QuickLookThumbnailing
-import StepCore
 
 final class ThumbnailProvider: QLThumbnailProvider {
     private static let log = Logger(subsystem: "local.steplook.app.thumbnail", category: "thumbnail")
@@ -31,8 +31,10 @@ final class ThumbnailProvider: QLThumbnailProvider {
     ) -> CGImage? {
         guard size.width > 0, size.height > 0, scale > 0 else { return nil }
         do {
-            let model = try StepLoader.load(url, options: .thumbnail, isCancelled: isCancelled)
-            if isCancelled() { throw StepError.cancelled }
+            // The system chooses the extension by the type of the file, so this should not happen.
+            guard let format = AppFormats.registry.format(for: url) else { throw ModelError.notStep }
+            let model = try format.reader.load(url, options: .thumbnail, isCancelled: isCancelled)
+            if isCancelled() { throw ModelError.cancelled }
             guard let image = ThumbnailRenderer.render(model, size: size, scale: scale) else {
                 log.error("Rendering failed")
                 return nil

@@ -1,7 +1,7 @@
 import Cocoa
+import ModelCore
 import Quartz
 import SceneKit
-import StepCore
 
 final class PreviewViewController: NSViewController, QLPreviewingController {
     /// In the language chosen in the app, read again for every file.
@@ -71,7 +71,7 @@ final class PreviewViewController: NSViewController, QLPreviewingController {
         showCentered([spinner, message(strings.loading)])
     }
 
-    private func showError(_ error: StepError) {
+    private func showError(_ error: ModelError) {
         let icon = NSImageView()
         icon.image = NSImage(systemSymbolName: "exclamationmark.triangle", accessibilityDescription: nil)
         icon.symbolConfiguration = NSImage.SymbolConfiguration(pointSize: 40, weight: .regular)

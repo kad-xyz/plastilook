@@ -1,6 +1,7 @@
 import XCTest
 import simd
-@testable import StepCore
+import ModelCore
+@testable import StepFormat
 
 final class StepLoaderTests: XCTestCase {
     func testBox() throws {
@@ -88,16 +89,16 @@ final class StepLoaderTests: XCTestCase {
     }
 
     func testErrors() {
-        XCTAssertThrowsError(try StepLoader.load(fixture("empty"), options: .preview)) { XCTAssertEqual($0 as? StepError, .empty) }
-        XCTAssertThrowsError(try StepLoader.load(fixture("notstep"), options: .preview)) { XCTAssertEqual($0 as? StepError, .notStep) }
-        XCTAssertThrowsError(try StepLoader.load(fixture("truncated"), options: .preview)) { XCTAssertEqual($0 as? StepError, .damaged) }
+        XCTAssertThrowsError(try StepLoader.load(fixture("empty"), options: .preview)) { XCTAssertEqual($0 as? ModelError, .empty) }
+        XCTAssertThrowsError(try StepLoader.load(fixture("notstep"), options: .preview)) { XCTAssertEqual($0 as? ModelError, .notStep) }
+        XCTAssertThrowsError(try StepLoader.load(fixture("truncated"), options: .preview)) { XCTAssertEqual($0 as? ModelError, .damaged) }
         var o = MeshOptions.preview; o.maxFileBytes = 10
-        XCTAssertThrowsError(try StepLoader.load(fixture("box"), options: o)) { XCTAssertEqual($0 as? StepError, .tooLarge) }
+        XCTAssertThrowsError(try StepLoader.load(fixture("box"), options: o)) { XCTAssertEqual($0 as? ModelError, .tooLarge) }
         // Size is checked before the content.
         o.maxFileBytes = 1
-        XCTAssertThrowsError(try StepLoader.load(fixture("notstep"), options: o)) { XCTAssertEqual($0 as? StepError, .tooLarge) }
+        XCTAssertThrowsError(try StepLoader.load(fixture("notstep"), options: o)) { XCTAssertEqual($0 as? ModelError, .tooLarge) }
         let missing = fixture("box").deletingLastPathComponent().appendingPathComponent("missing.step")
-        XCTAssertThrowsError(try StepLoader.load(missing, options: .preview)) { XCTAssertEqual($0 as? StepError, .damaged) }
+        XCTAssertThrowsError(try StepLoader.load(missing, options: .preview)) { XCTAssertEqual($0 as? ModelError, .damaged) }
     }
 
     /// Cut between two records: the rest of the file is well-formed.
@@ -105,12 +106,12 @@ final class StepLoaderTests: XCTestCase {
         let url = try edited("assembly", as: "cut.step") { text in
             String(text[..<text.range(of: "\n#524 ")!.lowerBound]) + "\n"
         }
-        XCTAssertThrowsError(try StepLoader.load(url, options: .preview)) { XCTAssertEqual($0 as? StepError, .damaged) }
+        XCTAssertThrowsError(try StepLoader.load(url, options: .preview)) { XCTAssertEqual($0 as? ModelError, .damaged) }
     }
 
     func testUnreadableContentIsDamaged() throws {
         let url = try garbage()
-        XCTAssertThrowsError(try StepLoader.load(url, options: .preview)) { XCTAssertEqual($0 as? StepError, .damaged) }
+        XCTAssertThrowsError(try StepLoader.load(url, options: .preview)) { XCTAssertEqual($0 as? ModelError, .damaged) }
     }
 
     func testFileWithoutGeometryIsEmpty() throws {
@@ -118,7 +119,7 @@ final class StepLoaderTests: XCTestCase {
             let data = text.range(of: "DATA;\n")!.upperBound
             return text[..<data] + "#1 = CARTESIAN_POINT('',(0.,0.,0.));\nENDSEC;\nEND-ISO-10303-21;\n"
         }
-        XCTAssertThrowsError(try StepLoader.load(url, options: .preview)) { XCTAssertEqual($0 as? StepError, .empty) }
+        XCTAssertThrowsError(try StepLoader.load(url, options: .preview)) { XCTAssertEqual($0 as? ModelError, .empty) }
     }
 
     func testTriangleCapCoarsens() throws {
@@ -132,7 +133,7 @@ final class StepLoaderTests: XCTestCase {
     /// The 12 triangles of a box cannot be reduced by coarsening.
     func testModelFarAboveTriangleCapIsTooLarge() throws {
         var o = MeshOptions.preview; o.maxTriangles = 3
-        XCTAssertThrowsError(try StepLoader.load(fixture("box"), options: o)) { XCTAssertEqual($0 as? StepError, .tooLarge) }
+        XCTAssertThrowsError(try StepLoader.load(fixture("box"), options: o)) { XCTAssertEqual($0 as? ModelError, .tooLarge) }
         // Exactly three times the cap is still accepted.
         o.maxTriangles = 4
         XCTAssertEqual(try StepLoader.load(fixture("box"), options: o).triangleCount, 12)
@@ -144,18 +145,18 @@ final class StepLoaderTests: XCTestCase {
         defer { try? file.close() }
         // Sparse, takes no space on the disk. Its end mark is not at the end, hence "damaged".
         try file.truncate(atOffset: 200 * 1024 * 1024)
-        XCTAssertThrowsError(try StepLoader.load(url, options: .preview)) { XCTAssertEqual($0 as? StepError, .damaged) }
+        XCTAssertThrowsError(try StepLoader.load(url, options: .preview)) { XCTAssertEqual($0 as? ModelError, .damaged) }
         try file.truncate(atOffset: 200 * 1024 * 1024 + 1)
-        XCTAssertThrowsError(try StepLoader.load(url, options: .preview)) { XCTAssertEqual($0 as? StepError, .tooLarge) }
+        XCTAssertThrowsError(try StepLoader.load(url, options: .preview)) { XCTAssertEqual($0 as? ModelError, .tooLarge) }
     }
 
     func testCancelled() {
-        XCTAssertThrowsError(try StepLoader.load(fixture("assembly"), options: .preview, isCancelled: { true })) { XCTAssertEqual($0 as? StepError, .cancelled) }
+        XCTAssertThrowsError(try StepLoader.load(fixture("assembly"), options: .preview, isCancelled: { true })) { XCTAssertEqual($0 as? ModelError, .cancelled) }
     }
 
     /// `open` has no checks of its own: only OpenCascade can notice the cancellation here.
     func testCancelInterruptsReading() {
-        XCTAssertThrowsError(try OCCTBackend().open(fixture("assembly"), isCancelled: { true })) { XCTAssertEqual($0 as? StepError, .cancelled) }
+        XCTAssertThrowsError(try OCCTBackend().open(fixture("assembly"), isCancelled: { true })) { XCTAssertEqual($0 as? ModelError, .cancelled) }
     }
 
     /// Whichever poll answers "cancel", the load stops and reports it.
@@ -166,7 +167,7 @@ final class StepLoaderTests: XCTestCase {
         XCTAssertGreaterThan(total, 4)
         for stop in 1...total {
             let n = Counter()
-            XCTAssertThrowsError(try StepLoader.load(fixture("assembly"), options: .preview, isCancelled: { n.next() == stop }), "poll \(stop) of \(total)") { XCTAssertEqual($0 as? StepError, .cancelled) }
+            XCTAssertThrowsError(try StepLoader.load(fixture("assembly"), options: .preview, isCancelled: { n.next() == stop }), "poll \(stop) of \(total)") { XCTAssertEqual($0 as? ModelError, .cancelled) }
         }
     }
 
@@ -176,7 +177,7 @@ final class StepLoaderTests: XCTestCase {
         // Polled at the start, while waiting for the turn and when the turn comes.
         for stop in 1...3 {
             let n = Counter()
-            XCTAssertThrowsError(try StepLoader.load(url, options: .preview, isCancelled: { n.next() >= stop }), "poll \(stop)") { XCTAssertEqual($0 as? StepError, .cancelled) }
+            XCTAssertThrowsError(try StepLoader.load(url, options: .preview, isCancelled: { n.next() >= stop }), "poll \(stop)") { XCTAssertEqual($0 as? ModelError, .cancelled) }
         }
     }
 
@@ -191,7 +192,7 @@ final class StepLoaderTests: XCTestCase {
                 _ = try StepLoader.load(url, options: .preview, isCancelled: { n.next() > 4 })
                 XCTFail("not cancelled")
             } catch {
-                XCTAssertEqual(error as? StepError, .cancelled)
+                XCTAssertEqual(error as? ModelError, .cancelled)
             }
             done.fulfill()
         }

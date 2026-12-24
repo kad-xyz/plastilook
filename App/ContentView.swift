@@ -1,5 +1,5 @@
 import AppKit
-import StepCore
+import ModelCore
 import SwiftUI
 
 struct ContentView: View {

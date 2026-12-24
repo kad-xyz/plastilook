@@ -47,7 +47,7 @@ public struct UIStrings: Sendable {
     }
 }
 
-extension StepError {
+extension ModelError {
     /// Empty for `cancelled`: there is nothing to show the user.
     public func message(_ s: UIStrings = .english) -> String {
         switch self {

@@ -1,5 +1,5 @@
 import XCTest
-@testable import StepCore
+import ModelCore
 
 /// Polls may come from several threads.
 final class Counter: @unchecked Sendable {

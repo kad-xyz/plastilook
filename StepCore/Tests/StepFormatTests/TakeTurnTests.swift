@@ -1,5 +1,6 @@
 import XCTest
-@testable import StepCore
+import ModelCore
+@testable import StepFormat
 
 /// How loads share the kernel, without the kernel.
 final class TakeTurnTests: XCTestCase {
@@ -11,7 +12,7 @@ final class TakeTurnTests: XCTestCase {
             reads += 1
             if reads > limit + 1 { return }   // one too many: do not go on forever
             enqueue(on: lock, size: 1)
-            if shouldStop() { throw StepError.cancelled }
+            if shouldStop() { throw ModelError.cancelled }
         }
         XCTAssertEqual(reads, limit + 1)
     }
@@ -39,7 +40,7 @@ final class TakeTurnTests: XCTestCase {
             enqueue(on: lock, size: 1, done: smallDone)
             XCTAssertTrue(shouldStop())
             interruptions.next()
-            throw StepError.cancelled
+            throw ModelError.cancelled
         })
         XCTAssertEqual(reads.value, 2)
         XCTAssertEqual(restartedAt, 5, "started again before the quiet period was over")
@@ -59,8 +60,8 @@ final class TakeTurnTests: XCTestCase {
             enqueue(on: lock, size: 1, done: smallDone)
             XCTAssertTrue(shouldStop())
             interruptions.next()
-            throw StepError.cancelled
-        })) { XCTAssertEqual($0 as? StepError, .cancelled) }
+            throw ModelError.cancelled
+        })) { XCTAssertEqual($0 as? ModelError, .cancelled) }
         XCTAssertEqual(reads.value, 1)
         XCTAssertEqual(polls.value, 4)
     }

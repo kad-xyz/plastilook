@@ -5,19 +5,23 @@ let package = Package(
     name: "StepCore",
     platforms: [.macOS(.v15)],
     products: [
-        .library(name: "StepCore", targets: ["StepCore"]),
+        .library(name: "ModelCore", targets: ["ModelCore"]),
+        .library(name: "StepFormat", targets: ["StepFormat"]),
     ],
     dependencies: [
         .package(url: "https://github.com/SecondMouseAU/OCCTSwift", exact: "4.1.0"),
     ],
     targets: [
+        // Everything that does not depend on a file format. Must not depend on OpenCascade.
+        .target(name: "ModelCore"),
         .target(
-            name: "StepCore",
-            dependencies: [.product(name: "OCCTSwift", package: "OCCTSwift")]
+            name: "StepFormat",
+            dependencies: ["ModelCore", .product(name: "OCCTSwift", package: "OCCTSwift")]
         ),
+        .testTarget(name: "ModelCoreTests", dependencies: ["ModelCore"]),
         .testTarget(
-            name: "StepCoreTests",
-            dependencies: ["StepCore"],
+            name: "StepFormatTests",
+            dependencies: ["ModelCore", "StepFormat"],
             resources: [.copy("Fixtures")]
         ),
     ]
