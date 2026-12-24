@@ -15,9 +15,9 @@ struct ThreeMFMesher {
 
     /// What the rest of the model may still take.
     struct Limits {
+        /// At least one. An object with more colors than this gets only its own.
         var parts: Int
         var vertices: Int
-        /// At least one. An object with more colors than this gets only its own.
         /// Two points for every line; nil if no lines are wanted.
         var edgePoints: Int?
     }

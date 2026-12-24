@@ -18,6 +18,7 @@ final class AppFormatsTests: XCTestCase {
     func testStepKeepsTheCommonThumbnailLimits() {
         XCTAssertEqual(ModelFormat.step.thumbnailOptions.maxFileBytes, MeshOptions.thumbnail.maxFileBytes)
         XCTAssertEqual(ModelFormat.step.thumbnailOptions.maxTriangles, MeshOptions.thumbnail.maxTriangles)
+        XCTAssertNil(ModelFormat.step.thumbnailTimeLimit)
     }
 
     func testLookupByName() {

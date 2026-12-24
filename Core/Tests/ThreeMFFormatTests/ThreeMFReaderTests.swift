@@ -571,11 +571,41 @@ final class ThreeMFReaderTests: XCTestCase {
         var options = MeshOptions.preview
         options.maxFileBytes = Int64(data.count)
         XCTAssertEqual(try load(data, options: options).parts.count, 1)
+
+        // The list of files comes last and stays as it is; the model part is no longer one.
+        let name = Data("3D/3dmodel.model".utf8)
+        let local = try XCTUnwrap(data.range(of: name))
+        var broken = data
+        broken.replaceSubrange(local.upperBound..<(local.upperBound + 100), with: Data(count: 100))
+        // With the size allowed this is what happens.
+        XCTAssertEqual(try load(broken, options: options).fallbackReason, .damaged)
         options.maxFileBytes -= 1
-        let model = try load(data, options: options)
+        let model = try load(broken, options: options)
         XCTAssertTrue(model.parts.isEmpty)
         XCTAssertEqual(model.fallbackImage, writer.plate)
         XCTAssertEqual(model.fallbackReason, .tooLarge)
+    }
+
+    /// A thumbnail that takes too long is the saved picture, if there is one.
+    func testThumbnailAboveTheTimeLimitIsTheSavedPicture() throws {
+        var format = ModelFormat.threeMF
+        var writer = cube()
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("\(UUID().uuidString).3mf")
+        defer { try? FileManager.default.removeItem(at: url) }
+        try writer.build().write(to: url)
+        XCTAssertEqual(try format.loadForThumbnail(url, isCancelled: { false }).parts.count, 1)
+        format.thumbnailTimeLimit = 0
+        XCTAssertThrowsError(try format.loadForThumbnail(url, isCancelled: { false })) {
+            XCTAssertEqual($0 as? ModelError, .tooLarge)
+        }
+
+        writer.plate = Writer.picture()
+        try writer.build().write(to: url)
+        XCTAssertEqual(try format.loadForThumbnail(url, isCancelled: { false }).fallbackImage, writer.plate)
+        // Nobody waits for the picture any more.
+        XCTAssertThrowsError(try format.loadForThumbnail(url, isCancelled: { true })) {
+            XCTAssertEqual($0 as? ModelError, .cancelled)
+        }
     }
 
     func testOtherErrors() throws {
@@ -646,6 +676,7 @@ final class ThreeMFReaderTests: XCTestCase {
         XCTAssertTrue(ModelFormat.threeMF.providesThumbnails)
         XCTAssertTrue(ModelFormat.threeMF.enabledByDefault)
         XCTAssertEqual(ModelFormat.threeMF.thumbnailOptions.maxFileBytes, 20 << 20)
+        XCTAssertEqual(ModelFormat.threeMF.thumbnailTimeLimit, 5)
     }
 
     // MARK: - Helpers

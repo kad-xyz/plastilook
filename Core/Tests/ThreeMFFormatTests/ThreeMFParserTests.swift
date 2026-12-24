@@ -139,7 +139,8 @@ final class ThreeMFParserTests: XCTestCase {
         root.application = marks
         root.objects[0].name = marks
         let start = Date()
-        let part = try parse(root.xml)
+        var budget = ThreeMFBudget(limit: 1_000_000)
+        let part = try ThreeMFModelParser.parse(Data(root.xml.utf8), budget: &budget, isCancelled: { false })
         XCTAssertLessThan(Date().timeIntervalSince(start), 5)
         for text in [part.application, part.objects[1]?.name] {
             let text = try XCTUnwrap(text)
@@ -159,15 +160,68 @@ final class ThreeMFParserTests: XCTestCase {
         ) { XCTAssertEqual($0 as? ModelError, .cancelled) }
     }
 
-    func testNumberOfElementsIsLimited() throws {
-        // The model, its two sections, and an unknown element many times.
-        var root = ThreeMFWriter.ModelPart()
-        root.resources = String(repeating: "<x/>", count: 7)
+    /// The system checks every attribute of a tag against all the others before it reports the tag.
+    func testTagWithThousandsOfAttributesIsRefusedQuickly() throws {
+        func document(attributes count: Int) -> Data {
+            let attributes = (0..<count).map { " a\($0)='='" }.joined()
+            return Data(Writer(.cube()).root.xml
+                .replacingOccurrences(of: "<resources>", with: "<resources><x\(attributes)/>").utf8)
+        }
         var budget = ThreeMFBudget(limit: 1000)
-        budget.xmlElements = 21
+        XCTAssertNoThrow(try ThreeMFModelParser.parse(document(attributes: 1000), budget: &budget, isCancelled: { false }))
+        for count in [1001, 200_000] {
+            let data = document(attributes: count)
+            let start = Date()
+            XCTAssertThrowsError(try ThreeMFModelParser.parse(data, budget: &budget, isCancelled: { false })) {
+                XCTAssertEqual($0 as? ModelError, .damaged)
+            }
+            XCTAssertLessThan(Date().timeIntervalSince(start), 2)
+        }
+    }
+
+    /// Attributes, comments and the like take time too, not only elements.
+    func testAnyContentIsCancelled() throws {
+        let attributes = (0..<900).map { " a\($0)=''" }.joined()
+        for (content, count) in [
+            ("<x\(attributes)/>", 2000), ("<!---->", 60_000), ("<?a?>", 60_000), ("<![CDATA[a]]>", 60_000),
+        ] {
+            var root = Writer.ModelPart()
+            root.resources = String(repeating: content, count: count)
+            let data = Data(root.xml.utf8)
+            var budget = ThreeMFBudget(limit: 1_000_000)
+            // Late enough to be past any check that is made before the parsing.
+            let whole = try countChecks { check in
+                _ = try ThreeMFModelParser.parse(data, budget: &budget, isCancelled: { check(); return false })
+            }
+            XCTAssertGreaterThan(whole, 13, content.prefix(20).description)
+            let start = Date()
+            XCTAssertThrowsError(
+                try ThreeMFModelParser.parse(data, budget: &budget, isCancelled: { true })
+            ) { XCTAssertEqual($0 as? ModelError, .cancelled) }
+            XCTAssertLessThan(Date().timeIntervalSince(start), 0.5)
+        }
+    }
+
+    func testTextInCDATA() throws {
+        var root = Writer(.cube()).root
+        root.application = "A <![CDATA[<B> & C]]>"
+        XCTAssertEqual(try parse(root.xml).application, "A <B> & C")
+    }
+
+    func testNumberOfEventsIsLimited() throws {
+        XCTAssertEqual(ThreeMFBudget(limit: 400_000).events, 4_000_000)
+        XCTAssertEqual(ThreeMFBudget(limit: 3_000_000).events, 20_000_000)
+        // Ten of them, with the model itself.
+        var root = ThreeMFWriter.ModelPart()
+        root.raw = """
+            <model xmlns="http://schemas.microsoft.com/3dmanufacturing/core/2015/02">\
+            <x/><x/><!-- --><?x?><![CDATA[a]]><x>text</x><x/><x/></model>
+            """
+        var budget = ThreeMFBudget(limit: 1000)
+        budget.events = 21
         for left in [11, 1] {
             _ = try ThreeMFModelParser.parse(Data(root.xml.utf8), budget: &budget, isCancelled: { false })
-            XCTAssertEqual(budget.xmlElements, left)
+            XCTAssertEqual(budget.events, left)
         }
         XCTAssertThrowsError(
             try ThreeMFModelParser.parse(Data(root.xml.utf8), budget: &budget, isCancelled: { false })
@@ -211,24 +265,114 @@ final class ThreeMFParserTests: XCTestCase {
         XCTAssertEqual(try parse(harmless).objects.count, 1)
     }
 
+    /// In another encoding the check could see something else than the parser does.
+    func testOnlyUTF8AndUTF16AreRead() throws {
+        let xml = Writer(.cube()).root.xml
+        func isRead(_ declared: String, _ encoding: String.Encoding, mark: [UInt8] = []) throws -> Bool {
+            let text = xml.replacingOccurrences(of: "UTF-8", with: declared)
+            let data = Data(mark) + (try XCTUnwrap(text.data(using: encoding)))
+            var budget = ThreeMFBudget(limit: 1000)
+            do {
+                return try ThreeMFModelParser.parse(data, budget: &budget, isCancelled: { false }).objects.count == 1
+            } catch ModelError.damaged {
+                return false
+            }
+        }
+        XCTAssertTrue(try isRead("utf-8", .utf8))
+        XCTAssertTrue(try isRead("UTF-8", .utf8, mark: [0xEF, 0xBB, 0xBF]))
+        XCTAssertTrue(try isRead("UTF-16", .utf16LittleEndian, mark: [0xFF, 0xFE]))
+        XCTAssertTrue(try isRead("UTF-16", .utf16BigEndian, mark: [0xFE, 0xFF]))
+        for name in ["ISO-8859-1", "UTF-7", "UTF-16", "US-ASCII", "EBCDIC-CP-US", "", "UTF-8' x='"] {
+            XCTAssertFalse(try isRead(name, .utf8), name)
+        }
+        // The parser would go on in the declared encoding.
+        for name in ["ISO-8859-1", "UTF-8", "UTF-16BE"] {
+            XCTAssertFalse(try isRead(name, .utf16LittleEndian, mark: [0xFF, 0xFE]), name)
+        }
+        XCTAssertFalse(try isRead("UTF-32", .utf32LittleEndian, mark: [0xFF, 0xFE, 0, 0]))
+
+        // The declaration may be missing.
+        let bare = try XCTUnwrap(xml.components(separatedBy: "?>\n").last)
+        XCTAssertEqual(try parse(bare).objects.count, 1)
+    }
+
+    /// Seen as bytes, the comment ends inside of its first character and a tag begins.
+    func testDocumentTypeAfterCommentInUTF16IsRefused() throws {
+        let xml = "<?xml version=\"1.0\" encoding=\"UTF-16\"?><!--\u{2D2D}\u{3E3C}\u{6161}-->"
+            + Self.entityBomb
+        let encodings: [(String.Encoding, [UInt8])] = [
+            (.utf16LittleEndian, [0xFF, 0xFE]), (.utf16BigEndian, [0xFE, 0xFF]),
+        ]
+        for (encoding, mark) in encodings {
+            let data = Data(mark) + (try XCTUnwrap(xml.data(using: encoding)))
+            XCTAssertThrowsError(try ThreeMFXMLCheck.run(data, isCancelled: { false })) {
+                XCTAssertEqual($0 as? ModelError, .damaged)
+            }
+        }
+        let harmless = "<!--\u{2D2D}\u{3E3C}\u{6161}--><model/>"
+        let data = Data([0xFF, 0xFE]) + (try XCTUnwrap(harmless.data(using: .utf16LittleEndian)))
+        XCTAssertNoThrow(try ThreeMFXMLCheck.run(data, isCancelled: { false }))
+    }
+
+    /// Should a document type ever get past the check, the first declaration ends the parsing.
+    func testEntityDeclarationEndsTheParsing() {
+        let reader = ThreeMFXMLReader(maxEvents: 1000)
+        let start = Date()
+        XCTAssertThrowsError(try reader.parse(Data(Self.entityBomb.utf8), isCancelled: { false })) {
+            XCTAssertEqual($0 as? ModelError, .damaged)
+        }
+        XCTAssertLessThan(Date().timeIntervalSince(start), 2)
+        XCTAssertEqual(reader.eventsLeft, 1000, "no element was reached")
+    }
+
+    func testCheckKnowsWhereMarkupIs() throws {
+        let many = String(repeating: "= ", count: 5000)
+        for text in [
+            "<a>\(many)</a>", "<a b=\"\(many)\"/>", "<a b='\(many)\">'/>", "<!-- <a \(many) \" ' --><a/>",
+            "<a><![CDATA[<a \(many)]] > ]]></a>", "<?a <a \(many) > ?><a/>", "<!----><a/>",
+        ] {
+            XCTAssertNoThrow(try ThreeMFXMLCheck.run(Data(text.utf8), isCancelled: { false }), text.prefix(20).description)
+        }
+        for text in [
+            "<a \(many)/>", "<!---->\n<a \(many)>", "<a b=\"<\"/>", "<a <b/>", "<!-->--><a \(many)>", "<?><??><a \(many)>",
+            "<a><!ELEMENT a></a>",
+        ] {
+            XCTAssertThrowsError(
+                try ThreeMFXMLCheck.run(Data(text.utf8), isCancelled: { false }), text.prefix(20).description
+            ) { XCTAssertEqual($0 as? ModelError, .damaged) }
+        }
+        XCTAssertThrowsError(try ThreeMFXMLCheck.run(Data("<a/>".utf8), isCancelled: { true })) {
+            XCTAssertEqual($0 as? ModelError, .cancelled)
+        }
+    }
+
     /// Entities that would expand to gigabytes.
-    func testEntityBombIsRefusedQuickly() {
+    private static var entityBomb: String {
         var declarations = "<!ENTITY a0 \"0123456789\">"
         for level in 1...12 {
             let previous = String(repeating: "&a\(level - 1);", count: 10)
             declarations += "<!ENTITY a\(level) \"\(previous)\">"
         }
-        let xml = """
+        return """
             <!DOCTYPE model [\(declarations)]>
             <model xmlns="http://schemas.microsoft.com/3dmanufacturing/core/2015/02">
             <metadata name="Application">&a12;</metadata></model>
             """
+    }
+
+    func testEntityBombIsRefusedQuickly() {
         let start = Date()
-        XCTAssertThrowsError(try parse(xml)) { XCTAssertEqual($0 as? ModelError, .damaged) }
+        XCTAssertThrowsError(try parse(Self.entityBomb)) { XCTAssertEqual($0 as? ModelError, .damaged) }
         XCTAssertLessThan(Date().timeIntervalSince(start), 2)
     }
 
     // MARK: - Helpers
+
+    private func countChecks(_ body: (@escaping () -> Void) throws -> Void) rethrows -> Int {
+        var count = 0
+        try body { count += 1 }
+        return count
+    }
 
     private func parse(_ xml: String) throws -> ThreeMFModelPart {
         var budget = ThreeMFBudget(limit: 1000)

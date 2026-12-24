@@ -26,10 +26,11 @@ extension ModelFormat {
         enabledByDefault: true,
         // The size of the file says little here: most of it may be pictures and print data. What
         // takes time is the triangles, and reading stops at twice this number, after about two
-        // seconds.
+        // seconds. Files made to be slow are stopped by the time limit.
         thumbnailOptions: MeshOptions(
             relativeDeflection: MeshOptions.thumbnail.relativeDeflection,
             maxTriangles: MeshOptions.thumbnail.maxTriangles, maxFileBytes: 20 * 1024 * 1024),
+        thumbnailTimeLimit: 5,
         reader: ThreeMFReader())
 }
 

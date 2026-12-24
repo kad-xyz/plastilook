@@ -24,6 +24,9 @@ public struct ModelFormat: Sendable, Identifiable {
     public var providesThumbnails: Bool
     /// The limits depend on how fast the format is read.
     public var thumbnailOptions: MeshOptions
+    /// In seconds; nil for none. Above it the reader is cancelled and asked again with
+    /// `maxFileBytes` of zero, so it must then take no time: return a saved picture or throw.
+    public var thumbnailTimeLimit: Double?
     public var enabledByDefault: Bool
     public var reader: any ModelReader
 
@@ -35,6 +38,7 @@ public struct ModelFormat: Sendable, Identifiable {
         providesThumbnails: Bool,
         enabledByDefault: Bool,
         thumbnailOptions: MeshOptions = .thumbnail,
+        thumbnailTimeLimit: Double? = nil,
         reader: any ModelReader
     ) {
         self.id = id
@@ -43,8 +47,26 @@ public struct ModelFormat: Sendable, Identifiable {
         self.fileExtensions = fileExtensions
         self.providesThumbnails = providesThumbnails
         self.thumbnailOptions = thumbnailOptions
+        self.thumbnailTimeLimit = thumbnailTimeLimit
         self.enabledByDefault = enabledByDefault
         self.reader = reader
+    }
+
+    /// Reads the model for a thumbnail, within the limits of the format. Blocks like
+    /// `ModelReader.load`.
+    public func loadForThumbnail(_ url: URL, isCancelled: @Sendable () -> Bool) throws -> Model {
+        guard let thumbnailTimeLimit else {
+            return try reader.load(url, options: thumbnailOptions, isCancelled: isCancelled)
+        }
+        let deadline = ContinuousClock.now + .seconds(thumbnailTimeLimit)
+        do {
+            return try reader.load(
+                url, options: thumbnailOptions, isCancelled: { isCancelled() || ContinuousClock.now > deadline })
+        } catch ModelError.cancelled where !isCancelled() {
+            var options = thumbnailOptions
+            options.maxFileBytes = 0
+            return try reader.load(url, options: options, isCancelled: isCancelled)
+        }
     }
 }
 

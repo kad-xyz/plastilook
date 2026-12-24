@@ -32,7 +32,7 @@ final class ThumbnailProvider: QLThumbnailProvider {
     ) -> CGImage? {
         guard size.width > 0, size.height > 0, scale > 0 else { return nil }
         do {
-            let model = try format.reader.load(url, options: format.thumbnailOptions, isCancelled: isCancelled)
+            let model = try format.loadForThumbnail(url, isCancelled: isCancelled)
             if isCancelled() { throw ModelError.cancelled }
             guard let image = ThumbnailRenderer.image(of: model, size: size, scale: scale) else {
                 log.error("Nothing to show, or rendering failed")

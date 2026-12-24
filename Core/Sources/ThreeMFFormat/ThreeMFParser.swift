@@ -11,13 +11,17 @@ struct ThreeMFBudget {
     var colors = 200_000
     /// Objects, components, items of the build and groups of colors.
     var elements = 200_000
-    /// Of any kind: each takes time, even one that means nothing here.
-    var xmlElements = 20_000_000
+    /// XML elements of any kind, pieces of text, comments and so on: each takes time, even one that
+    /// means nothing here.
+    var events: Int
 
     /// `limit` is for the triangles, and for the vertices.
     init(limit: Int) {
         vertices = limit
         triangles = limit
+        // A mesh at the limit has at most four for each triangle: a triangle, a vertex and
+        // the line breaks after them.
+        events = min(20_000_000, 10 * limit)
     }
 }
 
@@ -25,29 +29,35 @@ struct ThreeMFBudget {
 ///
 /// 3MF forbids DTDs, because entities declared there can expand to gigabytes or point to other
 /// files. `XMLParser` does not report every one of them, external entities are dropped silently,
-/// so a document with a DOCTYPE is refused before the parsing. Should one get past that check,
-/// external entities are still never loaded, and the declaration of an internal one ends the
+/// so `ThreeMFXMLCheck` refuses a document with a DOCTYPE before the parsing. Should one get past
+/// it, external entities are still never loaded, and the declaration of an internal one ends the
 /// parsing before it can be used.
 class ThreeMFXMLReader: NSObject, XMLParserDelegate {
     private var failure: ModelError?
     private var parser: XMLParser?
     private var isCancelled: () -> Bool = { false }
-    /// Elements and pieces of text.
-    private var eventCount = 0
-    private(set) var elementsLeft: Int
+    /// See `ThreeMFBudget.events`.
+    private(set) var eventsLeft: Int
+    /// Events and attributes since the last check for cancellation.
+    private var work = 0
     /// The URIs each prefix stands for, the innermost one is the last.
     private var namespaces: [String: [String]] = [:]
     /// Of the element being started or ended, 1 for the root.
     private(set) var depth = 0
 
-    init(maxElements: Int) {
-        elementsLeft = maxElements
+    init(maxEvents: Int) {
+        eventsLeft = maxEvents
         super.init()
     }
 
     /// Throws `damaged` if the document is broken anywhere, even if most of it could be read.
     final func run(_ data: Data, isCancelled: () -> Bool) throws {
-        if Self.hasDocumentType(data) { throw ModelError.damaged }
+        try ThreeMFXMLCheck.run(data, isCancelled: isCancelled)
+        try parse(data, isCancelled: isCancelled)
+    }
+
+    /// Without the check before.
+    final func parse(_ data: Data, isCancelled: () -> Bool) throws {
         try withoutActuallyEscaping(isCancelled) { isCancelled in
             let parser = XMLParser(data: data)
             self.isCancelled = isCancelled
@@ -75,45 +85,18 @@ class ThreeMFXMLReader: NSObject, XMLParserDelegate {
         parser?.abortParsing()
     }
 
-    /// Looks through what may come before the root element. Zeros are skipped, which makes UTF-16
-    /// look like ASCII.
-    private static func hasDocumentType(_ data: Data) -> Bool {
-        data.withUnsafeBytes { (all: UnsafeRawBufferPointer) in
-            var bytes = all.lazy.filter { $0 != 0 }.makeIterator()
-            /// Goes on past the first occurrence of `end`, which has two or three bytes.
-            func skip(past end: StaticString) -> Bool {
-                let size = end.utf8CodeUnitCount
-                var last: UInt32 = 0, wanted: UInt32 = 0
-                for i in 0..<size { wanted = wanted << 8 | UInt32(end.utf8Start[i]) }
-                let mask: UInt32 = size == 2 ? 0xFFFF : 0xFF_FFFF
-                while let byte = bytes.next() {
-                    last = (last << 8 | UInt32(byte)) & mask
-                    if last == wanted { return true }
-                }
-                return false
-            }
-            while let byte = bytes.next() {
-                guard byte == UInt8(ascii: "<") else { continue }
-                switch bytes.next() {
-                case UInt8(ascii: "?"):
-                    guard skip(past: "?>") else { return false }
-                case UInt8(ascii: "!"):
-                    // Either a comment or the document type.
-                    guard bytes.next() == UInt8(ascii: "-") else { return true }
-                    _ = bytes.next()
-                    guard skip(past: "-->") else { return false }
-                default:
-                    return false
-                }
-            }
-            return false
+    /// Whatever the document is made of, it must not delay the cancellation. Returns false if
+    /// the parsing is over.
+    private func countEvent(attributes: Int = 0) -> Bool {
+        guard failure == nil else { return false }
+        eventsLeft -= 1
+        if eventsLeft < 0 { fail(.tooLarge) }
+        work += 1 + attributes
+        if work >= 4096 {
+            work = 0
+            checkCancelled()
         }
-    }
-
-    /// A long text or a long list of elements must not delay the cancellation.
-    private func countEvent() {
-        eventCount += 1
-        if eventCount & 0xFFFF == 0 { checkCancelled() }
+        return failure == nil
     }
 
     final func checkCancelled() {
@@ -141,11 +124,8 @@ class ThreeMFXMLReader: NSObject, XMLParserDelegate {
         _ parser: XMLParser, didStartElement elementName: String, namespaceURI: String?,
         qualifiedName qName: String?, attributes attributeDict: [String: String] = [:]
     ) {
-        guard failure == nil else { return }
+        guard countEvent(attributes: attributeDict.count) else { return }
         depth += 1
-        elementsLeft -= 1
-        guard elementsLeft >= 0 else { return fail(.tooLarge) }
-        countEvent()
         start(elementName, in: namespaceURI ?? "", attributeDict)
     }
 
@@ -158,9 +138,20 @@ class ThreeMFXMLReader: NSObject, XMLParserDelegate {
     }
 
     final func parser(_ parser: XMLParser, foundCharacters string: String) {
-        guard failure == nil else { return }
-        countEvent()
-        text(string)
+        if countEvent() { text(string) }
+    }
+
+    final func parser(_ parser: XMLParser, foundCDATA CDATABlock: Data) {
+        // More than any text that is kept.
+        if countEvent() { text(String(decoding: CDATABlock.prefix(4096), as: UTF8.self)) }
+    }
+
+    final func parser(_ parser: XMLParser, foundComment comment: String) {
+        _ = countEvent()
+    }
+
+    final func parser(_ parser: XMLParser, foundProcessingInstructionWithTarget target: String, data: String?) {
+        _ = countEvent()
     }
 
     final func parser(_ parser: XMLParser, didStartMappingPrefix prefix: String, toURI namespaceURI: String) {
@@ -168,7 +159,8 @@ class ThreeMFXMLReader: NSObject, XMLParserDelegate {
     }
 
     final func parser(_ parser: XMLParser, didEndMappingPrefix prefix: String) {
-        _ = namespaces[prefix]?.popLast()
+        // A document may use any number of prefixes, one after another.
+        if namespaces[prefix]?.popLast() != nil, namespaces[prefix]?.isEmpty == true { namespaces[prefix] = nil }
     }
 
     final func parser(
@@ -205,7 +197,7 @@ final class ThreeMFRelationshipsParser: ThreeMFXMLReader {
 
     private init() {
         // Real files have a handful of relationships.
-        super.init(maxElements: 100_000)
+        super.init(maxEvents: 100_000)
     }
 
     static func modelPath(in data: Data, isCancelled: () -> Bool) throws -> String? {
@@ -252,7 +244,7 @@ final class ThreeMFModelParser: ThreeMFXMLReader {
 
     private init(budget: ThreeMFBudget) {
         self.budget = budget
-        super.init(maxElements: budget.xmlElements)
+        super.init(maxEvents: budget.events)
     }
 
     static func parse(
@@ -261,7 +253,7 @@ final class ThreeMFModelParser: ThreeMFXMLReader {
         let parser = ThreeMFModelParser(budget: budget)
         defer {
             budget = parser.budget
-            budget.xmlElements = parser.elementsLeft
+            budget.events = parser.eventsLeft
         }
         try parser.run(data, isCancelled: isCancelled)
         // `XMLParser` need not mind a document without elements.
