@@ -1,0 +1,37 @@
+/// All interface strings in one language.
+public struct UIStrings: Sendable {
+    public var notStep, damaged, empty, tooLarge: String
+    public var loading: String
+    public var unit: String
+    public var partsLabel, trianglesLabel: String
+    public var groupingSeparator: String
+    public var appHint, openSettings, versionLabel: String
+
+    public static let english = UIStrings(
+        notStep: "Not a STEP file",
+        damaged: "File is damaged or incomplete",
+        empty: "No geometry in file",
+        tooLarge: "File is too large to preview",
+        loading: "Loading model…",
+        unit: "mm",
+        partsLabel: "Parts",
+        trianglesLabel: "Triangles",
+        groupingSeparator: ",",
+        appHint: "To preview STEP files with Space, enable both StepLook extensions in System Settings → General → Login Items & Extensions → Quick Look.",
+        openSettings: "Open Settings",
+        versionLabel: "Version"
+    )
+}
+
+extension StepError {
+    /// Empty for `cancelled`: there is nothing to show the user.
+    public func message(_ s: UIStrings = .english) -> String {
+        switch self {
+        case .notStep: s.notStep
+        case .damaged: s.damaged
+        case .empty: s.empty
+        case .tooLarge: s.tooLarge
+        case .cancelled: ""
+        }
+    }
+}

@@ -1,0 +1,69 @@
+import XCTest
+import StepCore
+
+final class ModelInfoTests: XCTestCase {
+    func testDimensionsTrimZerosOneDecimal() {
+        let m = model(min: .init(0, 0, 0), max: .init(120, 80.04, 35.5))
+        XCTAssertEqual(ModelInfo.dimensions(m), "120 × 80 × 35.5 mm")
+    }
+
+    func testDimensionsGroupThousandsAndRoundUp() {
+        let m = model(min: .init(-1000, 0, 0), max: .init(234.5, 99.96, 0.04))
+        XCTAssertEqual(ModelInfo.dimensions(m), "1,234.5 × 100 × 0 mm")
+    }
+
+    func testPartsAndTrianglesGrouping() {
+        let m = model(parts: 12, triangles: 48210)
+        XCTAssertEqual(ModelInfo.parts(m), "Parts: 12")
+        XCTAssertEqual(ModelInfo.triangles(m), "Triangles: 48,210")
+    }
+
+    func testGroupingKeepsInnerZeros() {
+        XCTAssertEqual(ModelInfo.triangles(model(triangles: 999)), "Triangles: 999")
+        XCTAssertEqual(ModelInfo.triangles(model(triangles: 1_000_005)), "Triangles: 1,000,005")
+    }
+
+    func testApproximateMarksTriangles() {
+        var m = model(parts: 1, triangles: 1500); m.isApproximate = true
+        XCTAssertEqual(ModelInfo.triangles(m), "Triangles: ≈ 1,500")
+    }
+
+    func testPartCountIsIndependentOfParts() {
+        var m = model(parts: 1, triangles: 3)
+        m.parts.append(m.parts[0])
+        XCTAssertEqual(ModelInfo.parts(m), "Parts: 1")
+        XCTAssertEqual(m.triangleCount, 6)
+    }
+
+    func testErrorMessages() {
+        XCTAssertEqual(StepError.empty.message(), "No geometry in file")
+        XCTAssertEqual(StepError.notStep.message(), "Not a STEP file")
+        XCTAssertEqual(StepError.damaged.message(), "File is damaged or incomplete")
+        XCTAssertEqual(StepError.tooLarge.message(), "File is too large to preview")
+        XCTAssertEqual(StepError.cancelled.message(), "")
+    }
+
+    /// One dummy part holds all the triangles; `parts` only sets the stored count.
+    private func model(
+        min: SIMD3<Double> = .zero,
+        max: SIMD3<Double> = .one,
+        parts: Int = 1,
+        triangles: Int = 0
+    ) -> Model {
+        let part = Part(
+            name: "part",
+            color: nil,
+            positions: [.zero],
+            normals: [.zero],
+            indices: [UInt32](repeating: 0, count: triangles * 3),
+            edges: []
+        )
+        return Model(
+            parts: [part],
+            boundsMin: min,
+            boundsMax: max,
+            partCount: parts,
+            isApproximate: false
+        )
+    }
+}
