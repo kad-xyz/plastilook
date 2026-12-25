@@ -4,6 +4,9 @@ import Quartz
 import SceneKit
 
 final class PreviewViewController: NSViewController, QLPreviewingController {
+    /// While there is a controller, its view may be on the screen or come back to it. The first property, so
+    /// that it is taken before anything else.
+    private let use = IdleExit.shared.use()
     /// In the language chosen in the app, read again for every file.
     private var strings: UIStrings = .english
     private let loader = PreviewLoader()

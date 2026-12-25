@@ -1,8 +1,8 @@
 # PlastiLook
 
-Quick Look for Plasticity documents (`.plasticity`), STEP files (`.step`, `.stp`), 3MF files (`.3mf`) and DXF drawings
-(`.dxf`) on macOS. Select a file in Finder and press Space to see the 3D model and rotate it, or to see the drawing and
-move around it. Finder icons of STEP, 3MF and DXF files show a thumbnail.
+Quick Look for Plasticity documents (`.plasticity`), STEP files (`.step`, `.stp`), 3MF files (`.3mf`), and DXF and DWG
+drawings (`.dxf`, `.dwg`) on macOS. Select a file in Finder and press Space to see the 3D model and rotate it, or to
+see the drawing and move around it. Finder icons of STEP, 3MF, DXF and DWG files show a thumbnail.
 
 PlastiLook is an unofficial tool. It is not affiliated with or endorsed by the makers of Plasticity.
 
@@ -18,6 +18,7 @@ network, leaves nothing running in the background and only ever reads your files
 | STEP: `.step`, `.stp` | yes | yes |
 | 3MF: `.3mf` | yes | yes |
 | DXF: `.dxf` | yes | yes |
+| DWG: `.dwg` | yes | yes |
 
 Every format has a switch in the PlastiLook window; all are on at first, see [Turn a format off](#turn-a-format-off).
 STL and OBJ are not handled: macOS previews them itself, and it does not hand STL to another app's extension even
@@ -31,6 +32,8 @@ from above and does not turn: dragging moves it.
 - An Apple Silicon Mac. Tested on macOS 27; the deployment target is macOS 15
 - Xcode
 - XcodeGen: `brew install xcodegen`
+- Rust, installed with [rustup](https://rustup.rs). The reader of DWG files is written in it. rustup fetches the version
+  named in `Bridge/dwgbridge/rust-toolchain.toml`, 1.101.0, by itself; another cargo has to be of that version.
 - An "Apple Development" signing identity in your keychain. Xcode creates one when you add your Apple account
   in its settings. No provisioning profile is needed.
 
@@ -46,7 +49,8 @@ cp Local.xcconfig.example Local.xcconfig   # then put your team ID in it
 make install
 ```
 
-`Local.xcconfig` is ignored by git. The first build downloads the OpenCascade package and takes a few minutes.
+`Local.xcconfig` is ignored by git. The first build downloads the OpenCascade package and
+the Rust libraries and takes a few minutes.
 
 `make install` builds a Release version, replaces `/Applications/PlastiLook.app` and registers the extensions.
 The app is not opened: the extensions work without it. The last lines it prints should name both extensions:
@@ -183,6 +187,72 @@ macOS has no type of its own for `.dxf`, so PlastiLook declares one, `local.plas
 LibreOffice (`org.libreoffice.dxf-document`) and Shapr3D (`com.shapr3d.dxf`). For any other see
 [Turn the extensions on](#turn-the-extensions-on).
 
+## DWG drawings
+
+A DWG file is turned into the text of a DXF file in memory and then drawn like one, so all of
+[DXF drawings](#dxf-drawings) is true for it too. The reading is done by the library
+[acadrust](https://github.com/hakanaktt/acadrust). The three real drawings tried give the same thumbnails as DXF copies
+made of them by another program, to the pixel, and nothing in them is left unread.
+
+| Version of the format | Tried on |
+|---|---|
+| AutoCAD 2013 (AC1027) | three real drawings, generated files |
+| R12 (AC1009) | one generated file, with a mesh only |
+| R13, R14, 2000, 2004, 2007, 2010, 2018 (AC1012, 1014, 1015, 1018, 1021, 1024, 1032) | generated files; of 2010 also one written by LibreDWG |
+| R11 | nothing, but the library says that it reads it: it has the same code as R12 |
+
+The generated files are small and mostly written by the same library that reads them, so real files of these versions
+may still have surprises. A real file protected with a password and one of a format newer than 2018 were never tried.
+
+If the drawing is damaged, what can be read is drawn, and the badge says how much was not read. If nothing can be read,
+or the drawing is too heavy, the picture saved in the file is shown, if there is one, in the preview and in the
+thumbnail. The limits are listed under [Limits](#limits).
+
+What is different from DXF:
+
+- A file protected with a password, or of a version that is not supported, is called damaged.
+- The number of objects not read includes lost records of the file that are not objects, layers for example. It also
+  includes parametric constraints, which cannot be passed on to the DXF reader: an intact drawing that has them shows
+  that number, though nothing that is visible is missing.
+- A mesh above the limit makes the whole drawing too large. In a DXF file only the mesh is left out.
+- A drawing that does not say its units is taken for a metric one. A damaged file of version 2007 that has lost its
+  units may be taken for one in inches.
+- Reading cannot be interrupted. If you go on to another file, the reading of the last one still runs to its end, or to
+  its time limit of 10 s, and the next DWG file waits for it. Other formats do not wait.
+- **After a badly damaged file, or one made to do harm, other DWG files may be refused until the extension's process
+  ends.** Reading that breaks the memory or the time limit may have to be stopped where it is, and its memory stays
+  taken as long as the process runs. The DWG files that follow have that much less, so ordinary drawings may show only
+  their saved picture, or a message that they are too large. Other formats work on.
+
+  The extension therefore ends its process 0.05 s after nothing needs it any more, and macOS starts a new one for the
+  next file, which takes about 0.2 s. If the system pauses the process before that, the end waits until after the next
+  request. The process of the thumbnails ends when all files asked for are done; those asked for
+  together with the bad one may still suffer. The one of the preview ends when no preview is open in the program that
+  shows it: while you go from file to file in one Quick Look window, it stays. Close the window and open it again. This
+  was tried with a small program that shows Quick Look, not in Finder, which may keep previews that are closed. If DWG
+  files are still refused, end the process yourself:
+
+  ```sh
+  pkill -f PlastiLookPreview
+  ```
+
+  A thumbnail that is asked for in the very moment the process ends, within about 0.02 s, may be lost, whatever the
+  format, and the program that asked waits a minute for it. This was measured with a test program; what Finder does then
+  was not checked. If a file has kept a wrong icon, a copy of it gets a new one. A preview opened in that moment shows
+  the ordinary panel with the icon; open it again.
+
+  How often: with `dwgprobe`, the command-line program of the bridge, 40 copies of the largest real drawing with 100
+  bytes changed at random were read. 2 of them (5 %) had to be stopped with the limits of the preview and 6 (15 %)
+  with those of thumbnails. None of 329 other damaged copies had to: of the two smaller drawings, cut off, with a part
+  zeroed, or with 5 bytes changed. No undamaged drawing with ordinary contents has caused it here, but one that is not
+  read within the time limit, on a slow Mac for example, has the same effect.
+
+macOS has no type of its own for `.dwg`, so PlastiLook declares one, `local.plastilook.dwg`, and also accepts those of
+AutoCAD (`com.autodesk.autocad.dwg`), Open CAD Studio (`com.autodesk.dwg`) and CADCraft (`ai.storyteller.cadcraft.dwg`).
+They are taken from what other projects say about these programs; none was installed here. If a `.dwg` file gets no
+preview, `mdls -name kMDItemContentType file.dwg` prints its type; for any other type see
+[Turn the extensions on](#turn-the-extensions-on).
+
 ## Turn a format off
 
 The PlastiLook window has a switch for every format. PlastiLook declines the files of a format that is
@@ -206,7 +276,7 @@ The saved language and format choices stay behind, in the app group container in
 
 ## Development
 
-The Swift package in `Core/` has nine modules. `ModelCore` holds everything that does not depend on a file
+The Swift package in `Core/` has eleven modules. `ModelCore` holds everything that does not depend on a file
 format: the model, the scene, the thumbnail renderer, the interface strings and the format registry. `StepFormat`
 reads STEP files and is the only module that uses OpenCascade. `PlasticityFormat` reads `.plasticity`
 files and depends on nothing else here, so it can be copied into another project as it is; the format is described in
@@ -214,14 +284,23 @@ files and depends on nothing else here, so it can be copied into another project
 model. `ThreeMFFormat` reads 3MF files and has no dependencies outside the
 system. Drawings take four modules: `DrawingModel` is a drawing in memory, without traces of a file format; `DxfFormat`
 reads DXF into it; `DrawingRender` turns it into the common model; `DxfAdapter` joins them. The first two depend on
-nothing else here. The formats the app and both extensions know are listed in `Shared/AppFormats.swift`; each one is a
+nothing else here. DWG adds two: `DwgFormat` calls the bridge to Rust, and `DwgAdapter` hands the text it gets to
+`DxfAdapter`. The formats the app and both extensions know are listed in `Shared/AppFormats.swift`; each one is a
 `ModelFormat` with its file types and a reader.
+
+The bridge is a small Rust library in `Bridge/dwgbridge`. `make bridge` builds it into
+`Core/Vendor/DwgBridge.xcframework`, which is not in git. **Run it first in a fresh clone:** without the framework
+neither `swift test --package-path Core` nor the project in Xcode works, for any format. `make build`, `make test` and
+`make install` run it by themselves, and it does nothing if the sources have not changed. Set `CARGO_TARGET_DIR` to keep
+the build of the Rust libraries in another folder.
 
 | Command | What it does |
 |---|---|
+| `make bridge` | builds the DWG reader in Rust |
+| `make bridge-test` | runs the tests of the bridge |
 | `make project` | generates `PlastiLook.xcodeproj` from `project.yml` |
 | `make build` | builds the Release version |
-| `make test` | runs the tests of the package in `Core/`, then the Xcode tests |
+| `make test` | runs the tests of the bridge, of the package in `Core/`, then the Xcode tests |
 | `make fixtures` | regenerates the sample STEP files used by the tests |
 | `make clean` | removes `build/` and the generated project |
 
@@ -245,20 +324,20 @@ the large one gives way and is read again from the start, at most twice.
 
 The limits differ between the formats. `maxTriangles` is 1,500,000 in the preview and 200,000 in a thumbnail:
 
-| | STEP | Plasticity | 3MF | DXF |
-|---|---|---|---|---|
-| File size, preview | 200 MB | 200 MB | 200 MB | 200 MB |
-| File size, thumbnail | 6 MB | no thumbnails | 20 MB | 40 MB |
-| Triangles | 3 × `maxTriangles` | 3 × `maxTriangles` | 2 × `maxTriangles` | 1,000,000, in a thumbnail 600,000 |
-| Time for a thumbnail | 30 s | no thumbnails | 5 s | 5 s |
+| | STEP | Plasticity | 3MF | DXF | DWG |
+|---|---|---|---|---|---|
+| File size, preview | 200 MB | 200 MB | 200 MB | 200 MB | 12 MB |
+| File size, thumbnail | 6 MB | no thumbnails | 20 MB | 40 MB | 4 MB |
+| Triangles | 3 × `maxTriangles` | 3 × `maxTriangles` | 2 × `maxTriangles` | 1,000,000, in a thumbnail 600,000 | as DXF |
+| Time for a thumbnail | 30 s | no thumbnails | 5 s | 5 s | 5 s |
 
 Above a limit the preview shows a message and Finder keeps the ordinary icon; a preview still works for a file that is
-only too large for a thumbnail. Of a 3MF or DXF file above a limit the saved picture is shown, if there is one.
+only too large for a thumbnail. Of a 3MF, DXF or DWG file above a limit the saved picture is shown, if there is one.
 
 Dense STEP models are drawn with a coarser mesh. That does not always help, flat faces cannot get coarser: a model that
 still has more triangles than the limit is refused like a file that is too large. The common limits are set in
 `MeshOptions` in `Core/Sources/ModelCore/Model.swift`, those of 3MF thumbnails in `ThreeMFReader.swift`, those of DXF
-thumbnails in `DxfReader.swift`.
+thumbnails in `DxfReader.swift`, those of DWG in `DwgReader.swift`.
 
 The meshes of `.plasticity` files are ready-made and are never made coarser. A model may
 have at most three times `maxTriangles` triangles, as many vertices, and 10,000 parts, every copy of a part counted;
@@ -292,16 +371,35 @@ one kind may have only 40 % of the other. Text gives way first and becomes lines
 rest get only their outline. These limits are in `DxfLimits` in `Core/Sources/DxfFormat/DxfParser.swift` and
 `DrawingRenderLimits` in `Core/Sources/DrawingRender/DrawingRenderer.swift`.
 
+A `.dwg` file is compressed and takes far more memory than its size: of the real drawings tried, a megabyte becomes 2.8
+to 4.7 MB of data, 8 to 13 MB of DXF text and 28 to 41 MB in memory. Hence the lower file sizes, and limits of its own
+for turning it into DXF:
+
+| | Preview | Thumbnail |
+|---|---|---|
+| Memory of the reader | 500 MB | 215 MB |
+| Data of the file, decompressed | 64 MB | 28 MB |
+| DXF text | 200 MB | 56 MB |
+| Time | 10 s | 5 s |
+| Faces of one mesh | 1,000,000 | 1,000,000 |
+| Corners of all faces of one mesh | 4,000,000 | 4,000,000 |
+
+An ordinary drawing is refused at four fifths of the memory. By that a drawing as dense as the heaviest real one would
+be refused from about 10 MB on in the preview and would just fit at 4 MB in a thumbnail. This is a calculation from its
+2.6 MB; larger real drawings were not available. The limits of DXF apply after that, those on the size of the file
+excepted. A damaged drawing is read twice, and both times share the 10 or 5 s. These limits are in `DwgLimits` in
+`Core/Sources/DwgFormat/DwgLimits.swift`.
+
 Of STEP files only the colors of parts and bodies are read, not those of single faces.
 
 ### Tuned values
 
 | | Preview | Thumbnail |
 |---|---|---|
-| `relativeDeflection` | 0.001, for DXF 0.0001 | 0.005, for DXF 0.0005 |
+| `relativeDeflection` | 0.001, for DXF and DWG 0.0001 | 0.005, for DXF and DWG 0.0005 |
 | `maxTriangles` | 1,500,000 | 200,000 |
-| `maxFileBytes` | 200 MB | 6 MB, for 3MF 20 MB, for DXF 40 MB |
-| `thumbnailTimeLimit` | | none, for 3MF and DXF 5 s |
+| `maxFileBytes` | 200 MB, for DWG 12 MB | 6 MB, for 3MF 20 MB, for DXF 40 MB, for DWG 4 MB |
+| `thumbnailTimeLimit` | | none, for 3MF, DXF and DWG 5 s |
 
 Measured on real files with the installed extensions, on a laptop running on battery. Preview time is from the
 start of `qlmanage -p` to the model on screen, about 0.45 s of which is the window opening. Thumbnail times above
@@ -427,6 +525,61 @@ In a thumbnail 16 of the polylines, 40 MB, take 1.0 s and 202 MB, with 4 of them
 triangles, so there is no thumbnail. In a block that is not used both cost 0.9 s, and the thumbnail shows the rest. The
 old-style polyline takes 1.0 s; the thumbnail process, which had made the others before it, reached 358 MB.
 
+For DWG, on the three real drawings and DXF copies of them. Times are from opening the preview to the first picture, 10
+runs for DWG, memory is the highest peak:
+
+| Drawing | Format | First picture | Memory | Thumbnail |
+|---|---|---|---|---|
+| 1, 0.9 MB | DWG | 0.6–0.8 s | 122 MB | 0.6 s |
+| | DXF | 0.6–0.7 s | up to 123 MB | 0.5 s |
+| 2, 0.9 MB | DWG | 0.6–0.7 s | 116 MB | 0.5 s |
+| | DXF | 0.6–0.7 s | up to 123 MB | 0.4 s |
+| 3, 2.6 MB | DWG | 1.0–1.1 s | 137 MB | 1.4 s |
+| | DXF | 0.7–0.8 s | up to 123 MB | 0.8 s |
+
+The goal was a picture within 1 s. The third drawing misses it by up to 0.1 s: all ten runs took 1.01 to 1.09 s.
+
+Generated files at and above the limits. The goal was a preview process under 1 GB and a thumbnail process under 400 MB:
+
+| Preview | Time | Memory | Result |
+|---|---|---|---|
+| ordinary entities, exactly 12 MiB | 1.7–1.9 s | 275 MB | drawn |
+| ordinary entities, 12.4 MB | 2.4 s | 333 MB | drawn |
+| 450,000 points, 4.6 MB | 1.7 s | 428 MB | drawn |
+| 750,000 points, 7.7 MB | 0.7 s | 421 MB | refused, memory |
+| 300,000 points in R12, 11.3 MB | 1.8 s | 382 MB | drawn |
+| a mesh of 900,000 triangles | 2.2–3.4 s | 301–308 MB, once 619 MB | drawn |
+| 33,000 polylines and 190,000 points that fill all limits at once, 11.8 MB | 2.3–2.4 s | 470 MB | drawn, part not read |
+| a mesh of 1.5 million triangles | 0.7 s, once 0.9 s | 75 MB | refused, the mesh is too large |
+| 230,000 blocks, 11.8 MB | 0.9 s | 362 MB | refused, memory |
+| 35 KB that unpack to 4 million vertices | 1.1 s | 365 MB | refused, too much text |
+| 47 KB that unpack to 7.5 million pattern segments | 1.3 s | 570 MB | refused as damaged |
+| 26 KB that unpack to 200,000 table cells | 0.7 s | 546 MB, stays taken | refused, memory |
+| 1 million records with a wrong number, 2.6 MB | 10 s | 193 MB | refused as damaged |
+| one byte above 12 MiB | 0.6 s | 9 MB | refused, or the saved picture |
+
+| Thumbnail | Time | Memory | Result |
+|---|---|---|---|
+| ordinary entities, exactly 4 MiB | 1.2 s | 126 MB | drawn |
+| 100,000 points | 1.0 s | 114 MB | drawn |
+| 300,000 points | 0.3 s | 180 MB | none |
+| a mesh of 190,000 triangles | 0.6 s | 148 MB | drawn |
+| meshes, polylines and 148,000 points that nearly fill all limits at once, 2.2 MB | 2.2 s | 324 MB | drawn |
+| a mesh of 900,000 triangles | 1.0 s | 193 MB | none |
+| the 7.5 million pattern segments | 0.2 s | 226 MB | none |
+| the 200,000 table cells | 0.2 s | 234 MB, stays taken | none |
+| one byte above 4 MiB | 0.1 s | 8 MB | none, or the saved picture |
+
+"All limits at once" means the memory of the reader, the DXF text and the memory of the drawing read from it. The
+memory of the reader counts up to four fifths of its limit, 400 and 172 MB, where the reading stops. Of that, of the
+text and of the drawing the preview file takes 100, 96 and 100 %, the thumbnail file 96, 93 and 81 %. By calculation, if
+no memory that is freed were used again, the processes could reach 1190 and 500 MB, above the goals of 1 GB and 400 MB.
+The most ever seen was 619 MB in the preview, and 335 MB for thumbnails, after several files in one process. The 619 MB
+were seen with the large mesh in one of about 12 runs and are not explained.
+
+Of the real drawings 36 damaged copies were opened: cut off, with a part zeroed, or with single bytes changed. Nothing
+crashed or hung; the slowest preview took 1.4 s, the highest peak was 244 MB.
+
 STEP thumbnails are made at 3 to 8 MB per second, depending on the program that wrote the file. At the slowest rate
 6 MB takes about 2 s, hence the limit.
 
@@ -440,6 +593,15 @@ STEP files are read by [OpenCascade](https://dev.opencascade.org) 8.0.2 through 
 [OCCTSwift](https://github.com/SecondMouseAU/OCCTSwift) 4.1.0. It is linked statically. Both are licensed under
 LGPL 2.1, OpenCascade with an additional exception. If you distribute a built copy of PlastiLook, you must meet
 the terms of that license.
+
+## acadrust and other Rust libraries
+
+DWG files are read by [acadrust](https://github.com/hakanaktt/acadrust) 0.6.9, at commit
+[`d43ddeb272ca0288d3b9e12fae8da65a1c47722e`](https://github.com/hakanaktt/acadrust/tree/d43ddeb272ca0288d3b9e12fae8da65a1c47722e),
+without changes. It is linked statically and licensed under the Mozilla Public License 2.0; its source is at that
+address. Its DWG code comes from [ACadSharp](https://github.com/DomCR/ACadSharp), under the MIT license. The text of
+that license, and the other Rust libraries in the app with their licenses, are in
+[THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 
 ## License
 

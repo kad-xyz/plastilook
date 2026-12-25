@@ -52,12 +52,14 @@ final class FormatSettingTests: XCTestCase {
     }
 
     func testDrawingsHaveASwitch() {
-        let url = URL(fileURLWithPath: "/a.dxf")
-        XCTAssertFalse(AppFormats.isSwitchedOff(url, defaults))
-        XCTAssertEqual(AppFormats.thumbnailFormat(for: url, defaults)?.id, "dxf")
-        FormatSetting.set(.dxf, enabled: false, defaults)
-        XCTAssertTrue(AppFormats.isSwitchedOff(url, defaults))
-        XCTAssertNil(AppFormats.thumbnailFormat(for: url, defaults))
+        for format in [ModelFormat.dxf, .dwg] {
+            let url = URL(fileURLWithPath: "/a.\(format.id)")
+            XCTAssertFalse(AppFormats.isSwitchedOff(url, defaults))
+            XCTAssertEqual(AppFormats.thumbnailFormat(for: url, defaults)?.id, format.id)
+            FormatSetting.set(format, enabled: false, defaults)
+            XCTAssertTrue(AppFormats.isSwitchedOff(url, defaults))
+            XCTAssertNil(AppFormats.thumbnailFormat(for: url, defaults))
+        }
     }
 
     func testThumbnailFormat() {

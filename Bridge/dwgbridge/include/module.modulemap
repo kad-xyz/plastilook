@@ -1,0 +1,4 @@
+module DwgBridge {
+    header "dwgbridge.h"
+    export *
+}

@@ -53,6 +53,8 @@ targets:
         product: ThreeMFFormat
       - package: PlastiLookCore
         product: DxfAdapter
+      - package: PlastiLookCore
+        product: DwgAdapter
       - target: PlastiLookPreview
         embed: true
       - target: PlastiLookThumbnail
@@ -81,6 +83,8 @@ targets:
         product: ThreeMFFormat
       - package: PlastiLookCore
         product: DxfAdapter
+      - package: PlastiLookCore
+        product: DwgAdapter
 
   PlastiLookThumbnail:
     type: app-extension
@@ -105,6 +109,8 @@ targets:
         product: ThreeMFFormat
       - package: PlastiLookCore
         product: DxfAdapter
+      - package: PlastiLookCore
+        product: DwgAdapter
 
   # A bundle without a host application: an extension cannot host tests, so the files
   # under test are compiled into the bundle.
@@ -116,8 +122,10 @@ targets:
       - path: Preview/ModelView.swift
       - path: Preview/PreviewLoader.swift
       - path: Shared/AppFormats.swift
+      - path: Shared/IdleExit.swift
       - path: App/DockSetting.swift
       - path: Thumbnail/SerialJobs.swift
+      - path: Thumbnail/ThumbnailProvider.swift
       - path: Core/Tests/StepFormatTests/Fixtures
         type: folder
         buildPhase: resources
@@ -137,6 +145,8 @@ targets:
         product: ThreeMFFormat
       - package: PlastiLookCore
         product: DxfAdapter
+      - package: PlastiLookCore
+        product: DwgAdapter
 
 schemes:
   PlastiLook:

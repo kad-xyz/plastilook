@@ -5,7 +5,7 @@ import XCTest
 /// `AppFormats.swift` is compiled into this bundle, see project.yml.
 final class AppFormatsTests: XCTestCase {
     func testFormats() {
-        XCTAssertEqual(AppFormats.registry.formats.map(\.id), ["plasticity", "step", "3mf", "dxf"])
+        XCTAssertEqual(AppFormats.registry.formats.map(\.id), ["plasticity", "step", "3mf", "dxf", "dwg"])
         XCTAssertEqual(format("a.step", "local.plastilook.step")?.id, "step")
         XCTAssertEqual(format("a.plasticity", "com.plasticity.document")?.id, "plasticity")
         XCTAssertEqual(format("a.PLASTICITY", nil)?.id, "plasticity")
@@ -14,6 +14,12 @@ final class AppFormatsTests: XCTestCase {
         }
         for type in ["local.plastilook.dxf", "org.libreoffice.dxf-document", "com.shapr3d.dxf", nil] {
             XCTAssertEqual(format("a.dxf", type)?.id, "dxf")
+        }
+        for type in [
+            "local.plastilook.dwg", "com.autodesk.autocad.dwg", "com.autodesk.dwg",
+            "ai.storyteller.cadcraft.dwg", nil,
+        ] {
+            XCTAssertEqual(format("a.dwg", type)?.id, "dwg")
         }
         XCTAssertNil(format("a.stl", "public.standard-tesselated-geometry-format"))
     }
@@ -34,7 +40,7 @@ final class AppFormatsTests: XCTestCase {
     func testHintNamesTheFormats() {
         for strings in [UIStrings.english, .russian] {
             let hint = strings.appHint(for: AppFormats.registry.formats)
-            XCTAssertTrue(hint.contains("Plasticity, STEP, 3MF \(strings.formatsTitle == "Formats" ? "and" : "и") DXF "), hint)
+            XCTAssertTrue(hint.contains("Plasticity, STEP, 3MF, DXF \(strings.formatsTitle == "Formats" ? "and" : "и") DWG "), hint)
         }
     }
 
@@ -46,6 +52,26 @@ final class AppFormatsTests: XCTestCase {
         XCTAssertEqual(
             try declaredTypes("Thumbnail"),
             formats.filter(\.providesThumbnails).flatMap(\.contentTypes).sorted())
+    }
+
+    /// Without a declaration a file has no type on a Mac where no other program declares one.
+    func testAppDeclaresItsOwnTypes() throws {
+        let declarations = try XCTUnwrap(plist("App")["UTImportedTypeDeclarations"] as? [[String: Any]])
+        var extensions: [String: [String]] = [:]
+        for declaration in declarations {
+            let tags = declaration["UTTypeTagSpecification"] as? [String: Any]
+            let type = try XCTUnwrap(declaration["UTTypeIdentifier"] as? String)
+            extensions[type] = tags?["public.filename-extension"] as? [String]
+        }
+        var count = 0
+        for format in AppFormats.registry.formats {
+            for type in format.contentTypes where type.hasPrefix("local.plastilook.") {
+                XCTAssertEqual(extensions[type]?.sorted(), format.fileExtensions.sorted(), type)
+                count += 1
+            }
+        }
+        XCTAssertEqual(count, extensions.keys.filter { $0.hasPrefix("local.plastilook.") }.count)
+        XCTAssertGreaterThan(count, 0)
     }
 
     @MainActor
@@ -66,12 +92,15 @@ final class AppFormatsTests: XCTestCase {
         await fulfillment(of: [done], timeout: 10)
     }
 
-    /// Read from the source folder: the extensions are not in this bundle.
-    private func declaredTypes(_ folder: String) throws -> [String] {
+    /// Read from the source folder: neither the app nor the extensions are in this bundle.
+    private func plist(_ folder: String) throws -> [String: Any] {
         let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
         let data = try Data(contentsOf: root.appendingPathComponent("\(folder)/Info.plist"))
-        let plist = try PropertyListSerialization.propertyList(from: data, format: nil) as? [String: Any]
-        let attributes = (plist?["NSExtension"] as? [String: Any])?["NSExtensionAttributes"] as? [String: Any]
+        return try XCTUnwrap(PropertyListSerialization.propertyList(from: data, format: nil) as? [String: Any])
+    }
+
+    private func declaredTypes(_ folder: String) throws -> [String] {
+        let attributes = (try plist(folder)["NSExtension"] as? [String: Any])?["NSExtensionAttributes"] as? [String: Any]
         return try XCTUnwrap(attributes?["QLSupportedContentTypes"] as? [String]).sorted()
     }
 

@@ -14,16 +14,29 @@ final class ThumbnailProvider: QLThumbnailProvider {
         for request: QLFileThumbnailRequest,
         _ handler: @escaping (QLThumbnailReply?, (any Error)?) -> Void
     ) {
-        let url = request.fileURL
+        // Before anything else: until then the process may end under the request.
+        let use = IdleExit.shared.use()
+        Self.provide(use, request.fileURL, size: request.maximumSize, scale: request.scale, handler)
+    }
+
+    /// `use` is kept until the file is read, the handler has returned and the image is drawn. `format` is for
+    /// tests.
+    static func provide(
+        _ use: IdleExit.Use, _ url: URL, size: CGSize, scale: CGFloat,
+        format: (URL) -> ModelFormat? = { AppFormats.thumbnailFormat(for: $0) },
+        _ handler: @escaping (QLThumbnailReply?, (any Error)?) -> Void
+    ) {
         // Without a reply and an error Finder keeps the default icon.
-        guard let format = AppFormats.thumbnailFormat(for: url) else { return handler(nil, nil) }
-        let size = request.maximumSize
-        let scale = request.scale
+        guard let format = format(url) else { return withExtendedLifetime(use) { handler(nil, nil) } }
         let completion = ReplyHandler(handler: handler)
-        Self.jobs.submit { isAbandoned in
-            Self.image(of: url, format, size: size, scale: scale, isCancelled: isAbandoned)
+        jobs.submit { isAbandoned in
+            withExtendedLifetime(use) {
+                image(of: url, format, size: size, scale: scale, isCancelled: isAbandoned)
+            }
         } completion: { image in
-            completion.handler(image.map { Self.reply(with: $0, size: size) }, nil)
+            withExtendedLifetime(use) {
+                completion.handler(image.map { reply(with: $0, size: size, use) }, nil)
+            }
         }
     }
 
@@ -45,9 +58,10 @@ final class ThumbnailProvider: QLThumbnailProvider {
         }
     }
 
-    private static func reply(with image: CGImage, size: CGSize) -> QLThumbnailReply {
+    /// The system may draw after the handler has returned. The reply keeps `use` until then.
+    private static func reply(with image: CGImage, size: CGSize, _ use: IdleExit.Use) -> QLThumbnailReply {
         QLThumbnailReply(contextSize: size, drawing: { (context: CGContext) -> Bool in
-            draw(image, in: context)
+            withExtendedLifetime(use) { draw(image, in: context) }
         })
     }
 

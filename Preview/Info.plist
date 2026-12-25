@@ -42,6 +42,10 @@
 				<string>local.plastilook.dxf</string>
 				<string>org.libreoffice.dxf-document</string>
 				<string>com.shapr3d.dxf</string>
+				<string>local.plastilook.dwg</string>
+				<string>com.autodesk.autocad.dwg</string>
+				<string>com.autodesk.dwg</string>
+				<string>ai.storyteller.cadcraft.dwg</string>
 			</array>
 			<key>QLSupportsSearchableItems</key>
 			<false/>

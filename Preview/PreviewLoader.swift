@@ -5,11 +5,17 @@ import os
 /// Loads one model at a time in the background. Has no UI, so that cancellation can be tested.
 @MainActor
 final class PreviewLoader {
-    private let registry: FormatRegistry
+    typealias Read = @Sendable (_ url: URL, _ isCancelled: @escaping @Sendable () -> Bool) -> Result<Model, ModelError>
+
+    private let idleExit: IdleExit
+    private let read: Read
     private var current: LoadToken?
 
-    init(registry: FormatRegistry = AppFormats.registry) {
-        self.registry = registry
+    /// `read` is for tests. So is `idleExit`: `shared` ends the process, with status 0, after a load that loses
+    /// memory. A test with such a file must give its own, or the test run ends there and looks passed.
+    init(registry: FormatRegistry = AppFormats.registry, idleExit: IdleExit = .shared, read: Read? = nil) {
+        self.idleExit = idleExit
+        self.read = read ?? { Self.read($0, registry, isCancelled: $1) }
     }
 
     /// Cancels the previous load. `completion` is called on the main thread at most once,
@@ -21,8 +27,9 @@ final class PreviewLoader {
 
         // Loading blocks for seconds, which the shared pools are not meant for. The default
         // 512 KB stack of a secondary thread may also be small for the kernel.
-        let thread = Thread { [registry] in
-            let result = Self.read(url, registry, token)
+        // It may go on after a cancellation, when the view is gone.
+        let thread = Thread { [read, use = idleExit.use()] in
+            let result = withExtendedLifetime(use) { read(url, { token.isCancelled }) }
             Task { @MainActor in
                 // `cancel` also runs on the main thread, so it cannot get in after this check.
                 guard !token.isCancelled else { return }
@@ -45,12 +52,12 @@ final class PreviewLoader {
     }
 
     private nonisolated static func read(
-        _ url: URL, _ registry: FormatRegistry, _ token: LoadToken
+        _ url: URL, _ registry: FormatRegistry, isCancelled: @escaping @Sendable () -> Bool
     ) -> Result<Model, ModelError> {
         // The system chooses the extension by the type of the file, so this should not happen.
         guard let format = registry.format(for: url) else { return .failure(.wrongFormat) }
         do {
-            return .success(try format.reader.load(url, options: .preview, isCancelled: { token.isCancelled }))
+            return .success(try format.reader.load(url, options: .preview, isCancelled: isCancelled))
         } catch let error as ModelError {
             return .failure(error)
         } catch {

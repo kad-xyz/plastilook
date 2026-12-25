@@ -12,8 +12,10 @@ let package = Package(
         .library(name: "ThreeMFFormat", targets: ["ThreeMFFormat"]),
         .library(name: "DrawingModel", targets: ["DrawingModel"]),
         .library(name: "DxfFormat", targets: ["DxfFormat"]),
+        .library(name: "DwgFormat", targets: ["DwgFormat"]),
         .library(name: "DrawingRender", targets: ["DrawingRender"]),
         .library(name: "DxfAdapter", targets: ["DxfAdapter"]),
+        .library(name: "DwgAdapter", targets: ["DwgAdapter"]),
     ],
     dependencies: [
         .package(url: "https://github.com/SecondMouseAU/OCCTSwift", exact: "4.1.0"),
@@ -37,6 +39,11 @@ let package = Package(
         .target(name: "DrawingModel"),
         // Reads `.dxf` files. Foundation and `DrawingModel` only, not even `ModelCore`.
         .target(name: "DxfFormat", dependencies: ["DrawingModel"]),
+        // The DWG reader in Rust, from `Bridge/dwgbridge`. `make bridge` builds it; without it no target
+        // of this package can be built.
+        .binaryTarget(name: "DwgBridge", path: "Vendor/DwgBridge.xcframework"),
+        // Turns `.dwg` files into the text of `.dxf` files. Foundation and `DwgBridge` only.
+        .target(name: "DwgFormat", dependencies: ["DwgBridge"]),
         // Turns a drawing into a `Model`. Must not know any file format or depend on OpenCascade;
         // system frameworks only.
         .target(name: "DrawingRender", dependencies: ["DrawingModel", "ModelCore"]),
@@ -45,6 +52,8 @@ let package = Package(
             name: "DxfAdapter",
             dependencies: ["ModelCore", "DrawingModel", "DxfFormat", "DrawingRender"]
         ),
+        // Reads a drawing as DXF, by way of `DwgFormat`. Must not depend on OpenCascade either.
+        .target(name: "DwgAdapter", dependencies: ["ModelCore", "DwgFormat", "DxfAdapter"]),
         .testTarget(name: "ModelCoreTests", dependencies: ["ModelCore"]),
         .testTarget(
             name: "StepFormatTests",
@@ -57,10 +66,19 @@ let package = Package(
         .testTarget(name: "ThreeMFFormatTests", dependencies: ["ThreeMFFormat", "ModelCore"]),
         .testTarget(name: "DrawingModelTests", dependencies: ["DrawingModel"]),
         .testTarget(name: "DxfFormatTests", dependencies: ["DxfFormat", "DrawingModel"]),
+        .testTarget(
+            name: "DwgFormatTests",
+            dependencies: ["DwgFormat", "DxfFormat"],
+            resources: [.copy("Fixtures")]
+        ),
         .testTarget(name: "DrawingRenderTests", dependencies: ["DrawingRender", "DrawingModel", "ModelCore"]),
         // `DxfText.swift` is a link to the file in `DxfFormatTests`.
         .testTarget(
             name: "DxfAdapterTests",
             dependencies: ["DrawingModel", "DrawingRender", "DxfAdapter", "DxfFormat", "ModelCore"]),
+        // Uses the fixtures of `DwgFormatTests`.
+        .testTarget(
+            name: "DwgAdapterTests",
+            dependencies: ["DwgAdapter", "DwgFormat", "DxfAdapter", "ModelCore"]),
     ]
 )

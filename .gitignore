@@ -5,6 +5,8 @@ Local.xcconfig
 DerivedData/
 spike/
 vendor/
+Core/Vendor/
+Bridge/dwgbridge/target/
 .superpowers/
 .DS_Store
 .claude/worktrees/

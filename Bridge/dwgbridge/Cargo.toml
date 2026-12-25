@@ -1,0 +1,33 @@
+[package]
+name = "dwgbridge"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[lib]
+crate-type = ["staticlib", "rlib"]
+
+[[bin]]
+name = "dwgprobe"
+test = false
+
+[[bin]]
+name = "dwgfixtures"
+test = false
+
+[dependencies]
+acadrust = { git = "https://github.com/hakanaktt/acadrust", rev = "d43ddeb272ca0288d3b9e12fae8da65a1c47722e" }
+# The same threads as in acadrust, with a stack of our size.
+rayon = "1"
+# Only to set up what all pools of rayon share. The version must be the one that rayon uses.
+crossbeam-epoch = "0.9"
+# For `dwgprobe` only.
+libc = "0.2"
+
+# No LTO: it makes the reader no faster and the library larger.
+[profile.release]
+opt-level = 3
+# acadrust catches its own panics, and so does the bridge.
+panic = "unwind"
+debug = false
+strip = "debuginfo"

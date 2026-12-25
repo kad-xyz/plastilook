@@ -11,13 +11,29 @@ LSREGISTER := /System/Library/Frameworks/CoreServices.framework/Frameworks/Launc
 # `make fixtures` also needs FIXTURES_ENV: the folder of a uv project with CadQuery installed.
 FIXTURES_DIR := $(CURDIR)/Core/Tests/StepFormatTests/Fixtures
 
+# The DWG reader, a static library in Rust. `CARGO_TARGET_DIR` may come from outside; cargo runs in the
+# folder of the crate, so a relative one is made absolute. The version of Rust is in rust-toolchain.toml:
+# rustup's cargo uses it by itself, another cargo has to be of that version.
+BRIDGE_DIR       := $(CURDIR)/Bridge/dwgbridge
+BRIDGE_FRAMEWORK := $(CURDIR)/Core/Vendor/DwgBridge.xcframework
+BRIDGE_SOURCES   := $(shell find Bridge/dwgbridge/src Bridge/dwgbridge/include -type f) \
+	$(addprefix Bridge/dwgbridge/,Cargo.toml Cargo.lock rust-toolchain.toml)
+BRIDGE_TARGET    := aarch64-apple-darwin
+CARGO_TARGET_DIR ?= $(BRIDGE_DIR)/target
+BRIDGE_BUILD     := $(if $(filter /%,$(CARGO_TARGET_DIR)),$(CARGO_TARGET_DIR),$(CURDIR)/$(CARGO_TARGET_DIR))
+CARGO            ?= $(shell command -v cargo || echo "$(HOME)/.cargo/bin/cargo")
+RUST_VERSION     := $(shell sed -n 's/^channel = "\(.*\)"/\1/p' Bridge/dwgbridge/rust-toolchain.toml)
+RUN_CARGO         = cd "$(BRIDGE_DIR)" && CARGO_TARGET_DIR="$(BRIDGE_BUILD)" "$(CARGO)"
+CHECK_CARGO       = @$(RUN_CARGO) --version 2>/dev/null | grep -qF "cargo $(RUST_VERSION) " || { \
+		echo "error: Rust $(RUST_VERSION) is missing. Install rustup, see https://rustup.rs"; exit 1; }
+
 # Copies in the build folder shadow the installed app or outlive it.
 UNREGISTER_BUILDS = for app in "$(BUILT_APP)" "$(DEBUG_APP)"; do \
 		if [ -d "$$app" ]; then "$(LSREGISTER)" -u "$$app" || true; fi; \
 	done
 
 .DEFAULT_GOAL := build
-.PHONY: project test build install uninstall fixtures clean quit
+.PHONY: project bridge bridge-test test build install uninstall fixtures clean quit
 
 project:
 	@test -f Local.xcconfig || { \
@@ -26,12 +42,30 @@ project:
 		exit 1; }
 	xcodegen generate
 
-test: project
+bridge: $(BRIDGE_FRAMEWORK)/Info.plist
+
+# `xcodebuild` writes Info.plist last and does not replace a framework that is there.
+$(BRIDGE_FRAMEWORK)/Info.plist: $(BRIDGE_SOURCES)
+	$(CHECK_CARGO)
+	export MACOSX_DEPLOYMENT_TARGET=15.0; \
+		$(RUN_CARGO) build --release --lib --locked --target $(BRIDGE_TARGET)
+	rm -rf "$(BRIDGE_FRAMEWORK)"
+	xcodebuild -create-xcframework \
+		-library "$(BRIDGE_BUILD)/$(BRIDGE_TARGET)/release/libdwgbridge.a" \
+		-headers "$(BRIDGE_DIR)/include" -output "$(BRIDGE_FRAMEWORK)"
+
+# With the same target as `bridge`, cargo uses the libraries built there.
+bridge-test:
+	$(CHECK_CARGO)
+	export MACOSX_DEPLOYMENT_TARGET=15.0; \
+		$(RUN_CARGO) test --release --locked --target $(BRIDGE_TARGET)
+
+test: project bridge bridge-test
 	swift test --package-path Core
 	xcodebuild test -project $(PROJECT) -scheme $(SCHEME) \
 		-destination 'platform=macOS,arch=arm64' -derivedDataPath $(BUILD_DIR)
 
-build: project
+build: project bridge
 	xcodebuild -project $(PROJECT) -scheme $(SCHEME) -configuration Release \
 		-derivedDataPath $(BUILD_DIR) build
 

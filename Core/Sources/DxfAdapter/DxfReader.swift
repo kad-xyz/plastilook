@@ -1,5 +1,3 @@
-import DrawingModel
-import DrawingRender
 import DxfFormat
 import Foundation
 import ModelCore
@@ -50,24 +48,11 @@ private enum DxfLoader {
         if isCancelled() { throw ModelError.cancelled }
         let (data, isTooLarge) = try read(url, maxBytes: options.maxFileBytes)
         // Only the end of the file is read.
-        if isTooLarge { return try fallback(.tooLarge, savedPicture(in: data)) }
+        if isTooLarge { return try DxfModelBuilder.fallback(.tooLarge, savedPicture(in: data)) }
 
-        let result: DxfReadResult
-        do {
-            result = try DxfParser.read(data, limits: DxfReader.limits(for: options), isCancelled: isCancelled)
-        } catch {
-            return try fallback(modelError(error), savedPicture(in: data))
-        }
-        do {
-            return try DrawingRenderer.model(
-                from: result.drawing, unreadInModelSpace: result.unreadInModelSpace,
-                unreadInBlocks: result.unreadInBlocks, options: options, isCancelled: isCancelled)
-        } catch {
-            var error = modelError(error)
-            // There may be something to draw, only not among what could be read.
-            if error == .empty, result.isTruncated { error = .damaged }
-            return try fallback(error, savedPicture(in: data))
-        }
+        return try DxfModelBuilder.model(
+            fromDxf: data, extraUnread: 0, options: options, picture: savedPicture(in: data),
+            isCancelled: isCancelled)
     }
 
     // MARK: - File
@@ -83,35 +68,11 @@ private enum DxfLoader {
             let options: Data.ReadingOptions = isTooLarge ? .alwaysMapped : .mappedIfSafe
             return (try Data(contentsOf: url, options: options), isTooLarge)
         } catch {
-            throw modelError(error)
-        }
-    }
-
-    private static func modelError(_ error: any Error) -> ModelError {
-        switch error {
-        case let error as ModelError: error
-        case DxfError.wrongFormat: .wrongFormat
-        case DxfError.cancelled: .cancelled
-        default: .damaged
+            throw DxfModelBuilder.modelError(error)
         }
     }
 
     // MARK: - Saved picture
-
-    /// Throws the error if there is no picture, or if none can help.
-    private static func fallback(_ error: ModelError, _ picture: @autoclosure () -> Data?) throws -> Model {
-        let reason: FallbackReason
-        switch error {
-        case .empty: reason = .empty
-        case .tooLarge: reason = .tooLarge
-        case .damaged: reason = .damaged
-        case .wrongFormat, .cancelled: throw error
-        }
-        guard let picture = picture() else { throw error }
-        return Model(
-            parts: [], boundsMin: .zero, boundsMax: .zero, partCount: 0, isApproximate: false,
-            fallbackImage: picture, fallbackReason: reason)
-    }
 
     private static func savedPicture(in data: Data) -> Data? {
         guard data.count > maxTailBytes else { return DxfParser.thumbnail(in: data).flatMap(usablePicture) }

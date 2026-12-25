@@ -46,7 +46,10 @@ final class SerialJobs<Output>: @unchecked Sendable {
 
     /// `job` must already be `running`.
     private func start(_ job: Job) {
-        timer.asyncAfter(deadline: .now() + timeLimit) { self.expire(job) }
+        // Weak: what a job holds must not outlive it until the limit. While it runs, `running` keeps it.
+        timer.asyncAfter(deadline: .now() + timeLimit) { [weak job] in
+            if let job { self.expire(job) }
+        }
 
         // The work blocks for seconds, which the shared pools are not meant for. The default
         // 512 KB stack of a secondary thread may also be small for the kernel.
