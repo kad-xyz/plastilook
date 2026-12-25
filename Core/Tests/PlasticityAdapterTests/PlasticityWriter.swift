@@ -1,1 +1,1 @@
-../../../../plasticity-format/Tests/PlasticityFormatTests/PlasticityWriter.swift
+../PlasticityFormatTests/PlasticityWriter.swift

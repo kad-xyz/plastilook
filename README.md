@@ -32,17 +32,7 @@ In the preview, drag to turn the model. Scrolling moves it, scrolling with Optio
 - An "Apple Development" signing identity in your keychain. Xcode creates one when you add your Apple account
   in its settings. No provisioning profile is needed.
 
-The package that reads `.plasticity` files lives in a repository of its own, `plasticity-format`. PlastiLook does not
-build without it. Put it next to this one:
-
-```
-tools/
-  plasticity-format/
-  plastilook/
-```
-
 ```sh
-git clone https://github.com/kad-xyz/plasticity-format.git
 git clone https://github.com/kad-xyz/plastilook.git
 cd plastilook
 ```
@@ -176,10 +166,12 @@ The saved language and format choices stay behind, in the app group container in
 
 ## Development
 
-The Swift package in `Core/` has four modules. `ModelCore` holds everything that does not depend on a file
+The Swift package in `Core/` has five modules. `ModelCore` holds everything that does not depend on a file
 format: the model, the scene, the thumbnail renderer, the interface strings and the format registry. `StepFormat`
-reads STEP files and is the only module that uses OpenCascade. `PlasticityAdapter` turns what the package
-`plasticity-format` reads into the common model. `ThreeMFFormat` reads 3MF files and has no dependencies outside the
+reads STEP files and is the only module that uses OpenCascade. `PlasticityFormat` reads `.plasticity`
+files and depends on nothing else here, so it can be copied into another project as it is; the format is described in
+[docs/plasticity-format](docs/plasticity-format/README.md). `PlasticityAdapter` turns what it reads into the common
+model. `ThreeMFFormat` reads 3MF files and has no dependencies outside the
 system. The formats the app and both extensions know are listed in `Shared/AppFormats.swift`; each one is a
 `ModelFormat` with its file types and a reader.
 

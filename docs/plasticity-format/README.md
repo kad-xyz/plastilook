@@ -2,9 +2,13 @@
 
 **Unofficial and reverse-engineered. Not affiliated with, or endorsed by, Plasticity.**
 
-A small Swift package that reads `.plasticity` files, the save format of the
+A small Swift module that reads `.plasticity` files, the save format of the
 Plasticity CAD app, into triangle meshes and placed instances. It needs no CAD
-kernel and has no dependencies beyond Foundation and simd. macOS 13 or later; tested only on macOS 27 on Apple Silicon.
+kernel and has no dependencies beyond Foundation and simd. Tested only on macOS 27 on Apple Silicon.
+
+The code is in [`Core/Sources/PlasticityFormat`](../../Core/Sources/PlasticityFormat), a target of the PlastiLook
+package in `Core/`. It uses nothing else from PlastiLook: to read `.plasticity` files in your own project, copy
+that folder.
 
 The layout is described in [FORMAT.md](FORMAT.md). `plasticity_reader.py` is a
 reference reader in Python.
@@ -99,7 +103,7 @@ Not checked or not conclusive:
 ## Tests
 
 ```sh
-swift test
+swift test --package-path Core --filter PlasticityFormatTests
 ```
 
 The tests build their files in memory. To compare the package with the Python
@@ -107,9 +111,9 @@ reference on real files, point it to a folder of `.plasticity` files (needs
 `python3`):
 
 ```sh
-PLASTICITY_SAMPLES=/path/to/folder swift test --filter RealFilesTests
+PLASTICITY_SAMPLES=/path/to/folder swift test --package-path Core --filter RealFilesTests
 ```
 
 ## License
 
-MIT, see [LICENSE](LICENSE).
+MIT, see [LICENSE](../../LICENSE).

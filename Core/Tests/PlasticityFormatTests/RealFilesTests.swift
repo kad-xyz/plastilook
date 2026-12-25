@@ -16,7 +16,8 @@ final class RealFilesTests: XCTestCase {
         .deletingLastPathComponent()
         .deletingLastPathComponent()
         .deletingLastPathComponent()
-        .appendingPathComponent("plasticity_reader.py")
+        .deletingLastPathComponent()
+        .appendingPathComponent("docs/plasticity-format/plasticity_reader.py")
 
     func testRealFilesMatchPythonReference() throws {
         guard let folder = ProcessInfo.processInfo.environment["PLASTICITY_SAMPLES"], !folder.isEmpty else {
