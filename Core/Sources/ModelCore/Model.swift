@@ -2,15 +2,22 @@ import Foundation
 
 public struct Part: Sendable {
     public var name: String
-    /// RGBA 0…1 in sRGB; nil when the file has no color for the part.
+    /// RGBA 0…1 in sRGB; nil when the file has no color for the part. In a drawing nil is
+    /// the foreground color: dark on a light background, light on a dark one.
     public var color: SIMD4<Float>?
+    /// The same for the lines of a drawing. Not used without `Model.drawing`: edges of a model
+    /// get a color that stands out on the part.
+    public var edgeColor: SIMD4<Float>?
     /// Millimeters, already in world coordinates.
     public var positions: [SIMD3<Float>]
     public var normals: [SIMD3<Float>]
-    /// Triangles, three indices each.
+    /// Triangles, three indices each. A part of a drawing may have none, only `edges`.
     public var indices: [UInt32]
-    /// Polylines of face edges.
+    /// Polylines of face edges, or the lines of a drawing.
     public var edges: [[SIMD3<Float>]]
+    /// Filled areas of a drawing. They are seen with less contrast to the background than lines and
+    /// letters, so that light colors stay light and different ones different.
+    public var isArea: Bool
 
     public init(
         name: String,
@@ -18,7 +25,9 @@ public struct Part: Sendable {
         positions: [SIMD3<Float>],
         normals: [SIMD3<Float>],
         indices: [UInt32],
-        edges: [[SIMD3<Float>]]
+        edges: [[SIMD3<Float>]],
+        edgeColor: SIMD4<Float>? = nil,
+        isArea: Bool = false
     ) {
         self.name = name
         self.color = color
@@ -26,6 +35,22 @@ public struct Part: Sendable {
         self.normals = normals
         self.indices = indices
         self.edges = edges
+        self.edgeColor = edgeColor
+        self.isArea = isArea
+    }
+}
+
+/// What is known about a drawing, as opposed to a model of solid parts.
+public struct DrawingInfo: Sendable, Equatable {
+    public var objectCount: Int
+    public var layerCount: Int
+    /// Everything lies in planes parallel to XY: the drawing is looked at from above.
+    public var isFlat: Bool
+
+    public init(objectCount: Int, layerCount: Int, isFlat: Bool) {
+        self.objectCount = objectCount
+        self.layerCount = layerCount
+        self.isFlat = isFlat
     }
 }
 
@@ -90,12 +115,14 @@ public struct Model: Sendable {
     public var initialView: InitialView?
     /// The program that wrote the file, with its version.
     public var sourceLine: String?
-    /// A picture of the model saved in the file, PNG.
+    /// A picture of the model saved in the file, PNG or BMP.
     public var fallbackImage: Data?
     /// nil when there are parts.
     public var fallbackReason: FallbackReason?
     /// Parts of the file that could not be read and are missing from `parts`.
     public var unreadPartCount: Int
+    /// nil when this is not a drawing.
+    public var drawing: DrawingInfo?
 
     public var triangleCount: Int {
         parts.reduce(0) { $0 + $1.indices.count / 3 }
@@ -112,7 +139,8 @@ public struct Model: Sendable {
         sourceLine: String? = nil,
         fallbackImage: Data? = nil,
         fallbackReason: FallbackReason? = nil,
-        unreadPartCount: Int = 0
+        unreadPartCount: Int = 0,
+        drawing: DrawingInfo? = nil
     ) {
         self.parts = parts
         self.boundsMin = boundsMin
@@ -125,6 +153,7 @@ public struct Model: Sendable {
         self.fallbackImage = fallbackImage
         self.fallbackReason = fallbackReason
         self.unreadPartCount = unreadPartCount
+        self.drawing = drawing
     }
 }
 
@@ -134,14 +163,21 @@ public struct MeshOptions: Sendable {
     /// Above this the mesh is made coarser; a model still far above it is refused.
     public var maxTriangles: Int
     public var maxFileBytes: Int64
+    /// Details of a drawing smaller than this are simplified or left out.
+    /// Fraction of the longer side of the bounds.
+    ///
+    /// Above zero it also means that a thumbnail is asked for: readers and the renderer of drawings then
+    /// use the lower limits. A preview has zero here.
+    public var detailFloor: Double
     /// Above this a model is refused. An extension that runs out of memory is killed without
     /// a message, and not every mesh can be made coarser.
     public var hardTriangleLimit: Int { maxTriangles * 3 }
 
-    public init(relativeDeflection: Double, maxTriangles: Int, maxFileBytes: Int64) {
+    public init(relativeDeflection: Double, maxTriangles: Int, maxFileBytes: Int64, detailFloor: Double = 0) {
         self.relativeDeflection = relativeDeflection
         self.maxTriangles = maxTriangles
         self.maxFileBytes = maxFileBytes
+        self.detailFloor = detailFloor
     }
 
     /// The heaviest file measured has 47 MB, the size limit is a guess above that.

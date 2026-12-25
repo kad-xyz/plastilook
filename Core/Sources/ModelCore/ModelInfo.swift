@@ -5,14 +5,22 @@ import Foundation
 public enum ModelInfo {
     /// All lines, from top to bottom.
     public static func lines(_ m: Model, _ s: UIStrings = .english) -> [String] {
-        var lines = [dimensions(m, s), parts(m, s), triangles(m, s)]
+        var lines = [dimensions(m, s)]
+        if let drawing = m.drawing {
+            lines.append("\(s.objectsLabel): \(grouped(drawing.objectCount, s))")
+            lines.append("\(s.layersLabel): \(grouped(drawing.layerCount, s))")
+        } else {
+            lines += [parts(m, s), triangles(m, s)]
+        }
         if m.unreadPartCount > 0 {
-            lines.append(s.unreadParts.replacingOccurrences(of: "%d", with: grouped(m.unreadPartCount, s)))
+            let text = m.drawing == nil ? s.unreadParts : s.unreadObjects
+            lines.append(text.replacingOccurrences(of: "%d", with: grouped(m.unreadPartCount, s)))
         }
         if let source = m.sourceLine { lines.append(source) }
         return lines
     }
 
+    /// Three sides, or two for a flat drawing.
     public static func dimensions(_ m: Model, _ s: UIStrings = .english) -> String {
         let size = (m.boundsMax - m.boundsMin) / m.displayUnit.millimeters
         // About a tenth of a millimeter in any unit, a millimeter for meters.
@@ -22,8 +30,8 @@ public enum ModelInfo {
         case .meter: (3, s.meters)
         case .inch: (2, s.inches)
         }
-        let sides = [size.x, size.y, size.z].map { decimal($0, places: places, s) }
-        return sides.joined(separator: " × ") + " " + unit
+        let sides = m.drawing?.isFlat == true ? [size.x, size.y] : [size.x, size.y, size.z]
+        return sides.map { decimal($0, places: places, s) }.joined(separator: " × ") + " " + unit
     }
 
     public static func parts(_ m: Model, _ s: UIStrings = .english) -> String {

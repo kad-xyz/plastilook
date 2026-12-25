@@ -51,6 +51,15 @@ final class FormatSettingTests: XCTestCase {
         XCTAssertFalse(AppFormats.isSwitchedOff(URL(fileURLWithPath: "/a.txt"), defaults))
     }
 
+    func testDrawingsHaveASwitch() {
+        let url = URL(fileURLWithPath: "/a.dxf")
+        XCTAssertFalse(AppFormats.isSwitchedOff(url, defaults))
+        XCTAssertEqual(AppFormats.thumbnailFormat(for: url, defaults)?.id, "dxf")
+        FormatSetting.set(.dxf, enabled: false, defaults)
+        XCTAssertTrue(AppFormats.isSwitchedOff(url, defaults))
+        XCTAssertNil(AppFormats.thumbnailFormat(for: url, defaults))
+    }
+
     func testThumbnailFormat() {
         let step = URL(fileURLWithPath: "/a.step")
         XCTAssertEqual(AppFormats.thumbnailFormat(for: step, defaults)?.id, "step")

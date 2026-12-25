@@ -10,6 +10,10 @@ let package = Package(
         .library(name: "PlasticityFormat", targets: ["PlasticityFormat"]),
         .library(name: "PlasticityAdapter", targets: ["PlasticityAdapter"]),
         .library(name: "ThreeMFFormat", targets: ["ThreeMFFormat"]),
+        .library(name: "DrawingModel", targets: ["DrawingModel"]),
+        .library(name: "DxfFormat", targets: ["DxfFormat"]),
+        .library(name: "DrawingRender", targets: ["DrawingRender"]),
+        .library(name: "DxfAdapter", targets: ["DxfAdapter"]),
     ],
     dependencies: [
         .package(url: "https://github.com/SecondMouseAU/OCCTSwift", exact: "4.1.0"),
@@ -28,6 +32,19 @@ let package = Package(
         .target(name: "PlasticityAdapter", dependencies: ["ModelCore", "PlasticityFormat"]),
         // Nor on anything outside the system: Foundation and Compression only.
         .target(name: "ThreeMFFormat", dependencies: ["ModelCore"]),
+        // A drawing in memory, whatever file it came from. Stands alone: Foundation and simd only,
+        // not even `ModelCore`.
+        .target(name: "DrawingModel"),
+        // Reads `.dxf` files. Foundation and `DrawingModel` only, not even `ModelCore`.
+        .target(name: "DxfFormat", dependencies: ["DrawingModel"]),
+        // Turns a drawing into a `Model`. Must not know any file format or depend on OpenCascade;
+        // system frameworks only.
+        .target(name: "DrawingRender", dependencies: ["DrawingModel", "ModelCore"]),
+        // Must not depend on OpenCascade either.
+        .target(
+            name: "DxfAdapter",
+            dependencies: ["ModelCore", "DrawingModel", "DxfFormat", "DrawingRender"]
+        ),
         .testTarget(name: "ModelCoreTests", dependencies: ["ModelCore"]),
         .testTarget(
             name: "StepFormatTests",
@@ -38,5 +55,12 @@ let package = Package(
         // `PlasticityWriter.swift` is a link to the file in `PlasticityFormatTests`.
         .testTarget(name: "PlasticityAdapterTests", dependencies: ["ModelCore", "PlasticityAdapter"]),
         .testTarget(name: "ThreeMFFormatTests", dependencies: ["ThreeMFFormat", "ModelCore"]),
+        .testTarget(name: "DrawingModelTests", dependencies: ["DrawingModel"]),
+        .testTarget(name: "DxfFormatTests", dependencies: ["DxfFormat", "DrawingModel"]),
+        .testTarget(name: "DrawingRenderTests", dependencies: ["DrawingRender", "DrawingModel", "ModelCore"]),
+        // `DxfText.swift` is a link to the file in `DxfFormatTests`.
+        .testTarget(
+            name: "DxfAdapterTests",
+            dependencies: ["DrawingModel", "DrawingRender", "DxfAdapter", "DxfFormat", "ModelCore"]),
     ]
 )

@@ -11,14 +11,16 @@ public enum ThumbnailRenderer {
         return model.fallbackImage.flatMap { SavedPicture.image($0, maxSide: Int(exactly: side) ?? 0) }
     }
 
-    /// `size` is in points. The background is transparent; nil if rendering failed.
+    /// `size` is in points. The background is transparent, or white for a drawing:
+    /// thin lines alone are lost on a dark window. nil if rendering failed.
     /// May be called on any thread.
     public static func render(_ model: Model, size: CGSize, scale: CGFloat) -> CGImage? {
         let pixels = CGSize(width: (size.width * scale).rounded(), height: (size.height * scale).rounded())
         guard pixels.width >= 1, pixels.height >= 1, let device = MTLCreateSystemDefaultDevice() else { return nil }
 
         let scene = SceneBuilder.makeScene(model, appearance: .light)
-        scene.background.contents = NSColor.clear
+        scene.background.contents = model.drawing == nil
+            ? NSColor.clear : NSColor(srgbRed: 1, green: 1, blue: 1, alpha: 1)
         SceneBuilder.fitCamera(in: scene, to: model, aspect: pixels.width / pixels.height)
 
         let renderer = SCNRenderer(device: device)

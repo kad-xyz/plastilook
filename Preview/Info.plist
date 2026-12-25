@@ -39,6 +39,9 @@
 				<string>local.plastilook.3mf</string>
 				<string>com.bambulab.3mf</string>
 				<string>com.shapr3d.3d-manufacturing.3mf</string>
+				<string>local.plastilook.dxf</string>
+				<string>org.libreoffice.dxf-document</string>
+				<string>com.shapr3d.dxf</string>
 			</array>
 			<key>QLSupportsSearchableItems</key>
 			<false/>

@@ -5,12 +5,15 @@ import XCTest
 /// `AppFormats.swift` is compiled into this bundle, see project.yml.
 final class AppFormatsTests: XCTestCase {
     func testFormats() {
-        XCTAssertEqual(AppFormats.registry.formats.map(\.id), ["plasticity", "step", "3mf"])
+        XCTAssertEqual(AppFormats.registry.formats.map(\.id), ["plasticity", "step", "3mf", "dxf"])
         XCTAssertEqual(format("a.step", "local.plastilook.step")?.id, "step")
         XCTAssertEqual(format("a.plasticity", "com.plasticity.document")?.id, "plasticity")
         XCTAssertEqual(format("a.PLASTICITY", nil)?.id, "plasticity")
         for type in ["local.plastilook.3mf", "com.bambulab.3mf", "com.shapr3d.3d-manufacturing.3mf", nil] {
             XCTAssertEqual(format("a.3mf", type)?.id, "3mf")
+        }
+        for type in ["local.plastilook.dxf", "org.libreoffice.dxf-document", "com.shapr3d.dxf", nil] {
+            XCTAssertEqual(format("a.dxf", type)?.id, "dxf")
         }
         XCTAssertNil(format("a.stl", "public.standard-tesselated-geometry-format"))
     }
@@ -31,7 +34,7 @@ final class AppFormatsTests: XCTestCase {
     func testHintNamesTheFormats() {
         for strings in [UIStrings.english, .russian] {
             let hint = strings.appHint(for: AppFormats.registry.formats)
-            XCTAssertTrue(hint.contains("Plasticity, STEP \(strings.formatsTitle == "Formats" ? "and" : "и") 3MF "), hint)
+            XCTAssertTrue(hint.contains("Plasticity, STEP, 3MF \(strings.formatsTitle == "Formats" ? "and" : "и") DXF "), hint)
         }
     }
 

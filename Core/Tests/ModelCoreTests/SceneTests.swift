@@ -114,6 +114,39 @@ final class SceneTests: XCTestCase {
         XCTAssertGreaterThan(color.redComponent, 0.9)
     }
 
+    /// The new fields change nothing without `Model.drawing`, not even when a line color is given.
+    func testModelsWithoutDrawingAreUnchanged() throws {
+        var model = twoTetrahedra
+        XCTAssertNil(model.drawing)
+        model.parts[0].edgeColor = [0, 1, 0, 1]
+        for appearance in [SceneAppearance.light, .dark] {
+            let scene = SceneBuilder.makeScene(model, appearance: .light)
+            SceneBuilder.apply(appearance, to: scene)
+            let nodes = try XCTUnwrap(scene.rootNode.childNode(withName: "parts", recursively: false)).childNodes
+            let red = try XCTUnwrap(nodes[0].geometry?.firstMaterial)
+            let plain = try XCTUnwrap(nodes[1].geometry?.firstMaterial)
+            let edges = try XCTUnwrap(nodes[0].childNodes.first?.geometry?.firstMaterial)
+            let colors: [(SCNMaterial, [CGFloat])] = [
+                (red, [1, 0, 0]), (plain, [0.72, 0.74, 0.78]), (edges, [0.15, 0.15, 0.15]),
+            ]
+            for (material, rgb) in colors {
+                let color = try XCTUnwrap((material.diffuse.contents as? NSColor)?.usingColorSpace(.sRGB))
+                XCTAssertEqual(color.redComponent, rgb[0], accuracy: 1e-3)
+                XCTAssertEqual(color.greenComponent, rgb[1], accuracy: 1e-3)
+                XCTAssertEqual(color.blueComponent, rgb[2], accuracy: 1e-3)
+                XCTAssertTrue(material.readsFromDepthBuffer)
+                XCTAssertTrue(material.writesToDepthBuffer)
+            }
+            XCTAssertEqual(red.lightingModel, .lambert)
+            XCTAssertEqual(edges.lightingModel, .constant)
+            XCTAssertNotNil(edges.value(forKey: "edgeShift"))
+            XCTAssertEqual(nodes.map(\.renderingOrder), [0, 0])
+            XCTAssertEqual(scene.rootNode.childNodes.filter { $0.light != nil }.count, 2)
+        }
+        let isometric = simd_normalize(SIMD3<Float>(-1, 1, -1))
+        XCTAssertEqual(simd_distance(try cameraFront(model), isometric), 0, accuracy: 1e-4)
+    }
+
     // MARK: - Helpers
 
     private func cameraFront(_ model: Model) throws -> SIMD3<Float> {

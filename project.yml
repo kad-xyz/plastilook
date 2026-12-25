@@ -51,6 +51,8 @@ targets:
         product: PlasticityAdapter
       - package: PlastiLookCore
         product: ThreeMFFormat
+      - package: PlastiLookCore
+        product: DxfAdapter
       - target: PlastiLookPreview
         embed: true
       - target: PlastiLookThumbnail
@@ -77,6 +79,8 @@ targets:
         product: PlasticityAdapter
       - package: PlastiLookCore
         product: ThreeMFFormat
+      - package: PlastiLookCore
+        product: DxfAdapter
 
   PlastiLookThumbnail:
     type: app-extension
@@ -99,6 +103,8 @@ targets:
         product: PlasticityAdapter
       - package: PlastiLookCore
         product: ThreeMFFormat
+      - package: PlastiLookCore
+        product: DxfAdapter
 
   # A bundle without a host application: an extension cannot host tests, so the files
   # under test are compiled into the bundle.
@@ -107,6 +113,7 @@ targets:
     platform: macOS
     sources:
       - AppTests
+      - path: Preview/ModelView.swift
       - path: Preview/PreviewLoader.swift
       - path: Shared/AppFormats.swift
       - path: App/DockSetting.swift
@@ -128,6 +135,8 @@ targets:
         product: PlasticityAdapter
       - package: PlastiLookCore
         product: ThreeMFFormat
+      - package: PlastiLookCore
+        product: DxfAdapter
 
 schemes:
   PlastiLook:

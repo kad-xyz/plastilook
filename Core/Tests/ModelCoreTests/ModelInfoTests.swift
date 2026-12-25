@@ -68,6 +68,37 @@ final class ModelInfoTests: XCTestCase {
         XCTAssertEqual(m.triangleCount, 6)
     }
 
+    func testDrawingBadgeFlat() {
+        var m = model(max: .init(420, 297, 12), parts: 7, triangles: 5)
+        m.drawing = DrawingInfo(objectCount: 1234, layerCount: 8, isFlat: true)
+        m.sourceLine = "DXF AutoCAD 2013"
+        XCTAssertEqual(ModelInfo.lines(m), ["420 × 297 mm", "Objects: 1,234", "Layers: 8", "DXF AutoCAD 2013"])
+        XCTAssertEqual(
+            ModelInfo.lines(m, .russian),
+            ["420 × 297 мм", "Объектов: 1\u{00A0}234", "Слоёв: 8", "DXF AutoCAD 2013"])
+    }
+
+    func testDrawingBadgeSpatial() {
+        var m = model(max: .init(420, 297, 12.5))
+        m.drawing = DrawingInfo(objectCount: 3, layerCount: 1, isFlat: false)
+        XCTAssertEqual(ModelInfo.lines(m), ["420 × 297 × 12.5 mm", "Objects: 3", "Layers: 1"])
+        XCTAssertEqual(ModelInfo.lines(m, .russian), ["420 × 297 × 12.5 мм", "Объектов: 3", "Слоёв: 1"])
+    }
+
+    func testDrawingBadgeUnread() {
+        var m = model(max: .init(10, 20, 0))
+        m.drawing = DrawingInfo(objectCount: 3, layerCount: 1, isFlat: true)
+        m.unreadPartCount = 1500
+        m.sourceLine = "DXF"
+        XCTAssertEqual(
+            ModelInfo.lines(m), ["10 × 20 mm", "Objects: 3", "Layers: 1", "Objects not read: 1,500", "DXF"])
+        XCTAssertEqual(
+            ModelInfo.lines(m, .russian),
+            ["10 × 20 мм", "Объектов: 3", "Слоёв: 1", "Не прочитано объектов: 1\u{00A0}500", "DXF"])
+        m.drawing = nil
+        XCTAssertEqual(ModelInfo.lines(m)[3], "Parts not read: 1,500")
+    }
+
     func testErrorMessages() {
         XCTAssertEqual(ModelError.empty.message(), "No geometry in file")
         XCTAssertEqual(ModelError.wrongFormat.message(), "Not a valid file of this type")

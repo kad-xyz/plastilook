@@ -10,8 +10,10 @@ public struct UIStrings: Sendable {
     public var unit: String
     public var centimeters, meters, inches: String
     public var partsLabel, trianglesLabel: String
+    /// For drawings.
+    public var objectsLabel, layersLabel: String
     /// `%d` stands for the number.
-    public var unreadParts: String
+    public var unreadParts, unreadObjects: String
     public var groupingSeparator: String
     /// `%@` stands for the names of the formats, see `appHint(for:)`.
     var appHint: String
@@ -36,7 +38,10 @@ public struct UIStrings: Sendable {
         inches: "in",
         partsLabel: "Parts",
         trianglesLabel: "Triangles",
+        objectsLabel: "Objects",
+        layersLabel: "Layers",
         unreadParts: "Parts not read: %d",
+        unreadObjects: "Objects not read: %d",
         groupingSeparator: ",",
         appHint: "To preview %@ files with Space, enable both PlastiLook extensions in System Settings → General → Login Items & Extensions → Quick Look.",
         and: "and",
@@ -62,7 +67,10 @@ public struct UIStrings: Sendable {
         inches: "дюйм",
         partsLabel: "Деталей",
         trianglesLabel: "Треугольников",
+        objectsLabel: "Объектов",
+        layersLabel: "Слоёв",
         unreadParts: "Не прочитано деталей: %d",
+        unreadObjects: "Не прочитано объектов: %d",
         groupingSeparator: "\u{00A0}",
         appHint: "Чтобы файлы %@ открывались по пробелу, включите оба расширения PlastiLook: Системные настройки → Основные → Объекты входа и расширения → Quick Look.",
         and: "и",

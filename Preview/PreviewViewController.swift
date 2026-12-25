@@ -120,16 +120,7 @@ final class PreviewViewController: NSViewController, QLPreviewingController {
 
         let sceneView = ModelView(frame: view.bounds)
         sceneView.antialiasingMode = .multisampling4X
-        sceneView.scene = scene
-        sceneView.pointOfView = scene.rootNode.childNode(
-            withName: SceneBuilder.cameraNodeName, recursively: false)
-        sceneView.allowsCameraControl = true
-        // The model is Z-up and is not centered at the origin. Set after `pointOfView`.
-        let center = (model.boundsMin + model.boundsMax) / 2
-        let controller = sceneView.defaultCameraController
-        controller.interactionMode = .orbitTurntable
-        controller.worldUp = SCNVector3(0, 0, 1)
-        controller.target = SCNVector3(center.x, center.y, center.z)
+        sceneView.show(scene, of: bounds)
 
         let badge = InfoBadge(lines: ModelInfo.lines(model, strings))
 
@@ -216,12 +207,6 @@ private final class PreviewRootView: NSView {
     }
 }
 
-/// Quick Look forbids extension views to take the keyboard focus, and a click on a plain
-/// `SCNView` takes it.
-private final class ModelView: SCNView {
-    override var acceptsFirstResponder: Bool { false }
-}
-
 /// Lines of text on a translucent plate.
 private final class InfoBadge: NSVisualEffectView {
     init(lines: [String]) {
@@ -255,6 +240,6 @@ private final class InfoBadge: NSVisualEffectView {
     @available(*, unavailable)
     required init?(coder: NSCoder) { fatalError() }
 
-    /// A drag that starts on the badge turns the model too.
+    /// A drag that starts on the badge turns or moves the model too.
     override func hitTest(_ point: NSPoint) -> NSView? { nil }
 }
