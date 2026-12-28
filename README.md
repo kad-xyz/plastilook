@@ -30,12 +30,10 @@ from above and does not turn: dragging moves it.
 ## Requirements
 
 - An Apple Silicon Mac. Tested on macOS 27; the deployment target is macOS 15
-- Xcode
-- XcodeGen: `brew install xcodegen`
-- Rust, installed with [rustup](https://rustup.rs). The reader of DWG files is written in it. rustup fetches the version
-  named in `Bridge/dwgbridge/rust-toolchain.toml`, 1.101.0, by itself; another cargo has to be of that version.
+- Xcode (the Command Line Tools alone are not enough)
 - An "Apple Development" signing identity in your keychain. Xcode creates one when you add your Apple account
   in its settings. No provisioning profile is needed.
+- XcodeGen and Rust, installed with [mise](https://mise.jdx.dev/) or by hand as described below
 
 ```sh
 git clone https://github.com/kad-xyz/plastilook.git
@@ -46,13 +44,30 @@ cd plastilook
 
 ```sh
 cp Local.xcconfig.example Local.xcconfig   # then put your team ID in it
+```
+
+If you use mise, review `mise.toml`, then run:
+
+```sh
+mise trust
+mise install       # install XcodeGen and Rust
+mise run install   # build and install PlastiLook
+```
+
+Without mise, install XcodeGen (`brew install xcodegen`) and Rust with [rustup](https://rustup.rs), then run:
+
+```sh
 make install
 ```
+
+The DWG reader needs Rust 1.101.0, as specified in `Bridge/dwgbridge/rust-toolchain.toml`. rustup fetches it
+automatically. If you use a separate installation of Cargo, it must match that version.
 
 `Local.xcconfig` is ignored by git. The first build downloads the OpenCascade package and
 the Rust libraries and takes a few minutes.
 
-`make install` builds a Release version, replaces `/Applications/PlastiLook.app` and registers the extensions.
+Both methods run `make install`, which builds a Release version, replaces `/Applications/PlastiLook.app`
+and registers the extensions.
 The app is not opened: the extensions work without it. The last lines it prints should name both extensions:
 
 - `local.plastilook.app.preview`
@@ -293,6 +308,9 @@ The bridge is a small Rust library in `Bridge/dwgbridge`. `make bridge` builds i
 neither `swift test --package-path Core` nor the project in Xcode works, for any format. `make build`, `make test` and
 `make install` run it by themselves, and it does nothing if the sources have not changed. Set `CARGO_TARGET_DIR` to keep
 the build of the Rust libraries in another folder.
+
+The mise tasks `mise run build`, `mise run test` and `mise run install` call the corresponding `make` targets.
+You can also run any target with `mise exec`, for example `mise exec -- make bridge`.
 
 | Command | What it does |
 |---|---|
