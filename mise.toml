@@ -1,0 +1,16 @@
+[tools]
+xcodegen = "2.49.1"
+# Keep the version in sync with Bridge/dwgbridge/rust-toolchain.toml.
+rust = { version = "1.101.0", profile = "minimal" }
+
+[tasks.build]
+description = "Build PlastiLook in Release mode"
+run = "make build"
+
+[tasks.test]
+description = "Run the Rust, Swift package and Xcode tests"
+run = "make test"
+
+[tasks.install]
+description = "Build PlastiLook, replace the app in /Applications and register the extensions"
+run = "make install"
